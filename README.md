@@ -1,7 +1,7 @@
 # HistoryLator
 
-Digitizing and translating a handwritten Baltic German family memoir, with
-fidelity to the writer rather than fluency as the goal.
+Digitizing a handwritten Baltic German family memoir and translating it into
+Latvian, with fidelity to the writer rather than fluency as the goal.
 
 ## The problem this is built around
 
@@ -39,15 +39,47 @@ lines are ever sent.
 
 | Stage | State |
 | --- | --- |
-| 0 capture | Guide written, quality gate pending |
+| 0 capture | Guide written; quality gate pending |
 | 1 restore | Working and tested |
-| 2 layout | Not started |
-| 3 htr | Not started |
-| 4 adjudicate | Not started |
-| 5 verify | Not started |
-| 6 train | Not started |
-| 7 compose | Not started |
-| 8 translate | Not started |
+| 2 layout | Working and tested |
+| 3 htr | Written; needs a GPU and models to run |
+| 4 adjudicate | Working and tested |
+| 5 review | Working and tested |
+| 6 train | Not started; needs volume |
+| 7 compose | Not started; needs volume |
+| 8 translate | Written and tested; needs the models to run |
+| fluency | Deferred by design, see below |
+
+Page 54 is the only page photographed so far, and it is the fixture for
+everything above. Nothing has been transcribed by machine yet: the transcription
+in `groundtruth/p0054.txt` is a first pass I read by eye, and the Latvian in
+`data/07_translation/lv_raw/p0054.md` is likewise mine, not pipeline output.
+Both are labelled as such.
+
+## Latvian
+
+The memoir describes a Baltic German estate in what is now Latvia, so Latvian has
+native words for this world where English needs approximations.
+
+| German | Latvian | English |
+| --- | --- | --- |
+| Gutshof | muiža | "manor estate" |
+| Badstube | pirts | "bathhouse" |
+| Knecht / Magd | kalps / kalpone | "farmhand" / "maidservant" |
+| Riege | rija | "drying barn" |
+
+`Riege` is the clearest case: the German is itself a Baltic borrowing, so the
+Latvian restores the original rather than translating away from it.
+
+Enforcement has to be morphology-aware. Latvian declines heavily, so checking for
+`kalps` would reject a correct translation saying `kalpiem`. Each glossary term
+carries an invariant stem and matching runs on that. Correctly inflected Latvian
+passes; paraphrase into `sauna` or `strādnieki` is caught, with every substituted
+term named.
+
+Raw and fluent are separate artifacts on purpose. Smoothing and translating at
+once lets a fluent rewrite bury a mistranslation, and once buried it gets
+verified as correct. So the fluency pass runs later, over verified raw text only.
 
 ## The red channel
 
@@ -65,11 +97,29 @@ This is asserted as a test, not a comment, in `tests/test_restore.py`.
 pip install -e ".[dev]"
 make test
 make restore          # data/00_raw -> data/01_normalized
+make layout           # -> line crops in data/02_layout
+make review           # -> one HTML file to send to your reviewer
 ```
 
 Before photographing anything, read `docs/capture-guide.md`. Capture quality
 dominates every downstream choice, and it is the only stage that cannot be
 redone without the book in front of you.
+
+## Models
+
+Everything runs locally on 22 GB of VRAM, one model at a time.
+
+| Role | Model | Size |
+| --- | --- | --- |
+| Faithful transcription | Kraken, McCATMuS base | ~3 GB |
+| Second reading | Qwen3-VL-30B-A3B-Instruct-AWQ | ~18 GB |
+| Tiebreak, disputed lines only | DeepSeek V4-Flash-Vision | remote, pennies |
+| Latvian translation | TildeOpen-30B Q4_K_S | 18 GB |
+| Critique and back-translation | EuroLLM-9B-Instruct Q5 | ~6.5 GB |
+
+TildeOpen is a base model, not instruction-tuned, so it takes a few-shot prompt
+on a raw completion endpoint and its output is validated rather than trusted.
+Q5_K_M is 22.3 GB and does not fit; Q4_K_S at 18 GB leaves room for KV cache.
 
 ## Layout
 

@@ -28,7 +28,14 @@ orthography:
     - [heisst, "heißt"]
     - [liess, "ließ"]
   # Other modernizations to detect and reject.
+  # This writer capitalises the second element of some compounds. A model
+  # lowercases it every time, and because the lowercased form is the ordinary
+  # dictionary spelling it can even look like the "protected" one. Listed here
+  # so the guard reverses it.
+  writer_capitalises_compounds: true
   reject_modernizations:
+    - [WachtMeister, Wachtmeister]
+    - [KaffeKanne, Kaffeekanne]
     - [Sonnabend, Samstag]        # northern German; the writer's word
     - [Kaffee, Cafe]
     - [Thee, Tee]

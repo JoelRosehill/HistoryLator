@@ -124,15 +124,21 @@ def adjudicate_column(column: Column, gloss: Glossary) -> Decision:
                         CONFIDENCE[Reason.UNANIMOUS])
 
     # Guards first: they exist precisely to overrule a confident majority.
-    protected = _protected_variant(column, gloss)
-    if protected is not None:
-        return Decision(column.index, protected, Reason.PROTECTED_TERM,
-                        dict(column.variants), CONFIDENCE[Reason.PROTECTED_TERM])
-
+    #
+    # Orthography before protection, and the order is load-bearing. Where one
+    # variant is the modern spelling of another, that settles it outright. The
+    # protection check cannot decide these: the modernised form is often the
+    # ordinary dictionary spelling and may itself be the glossary headword, in
+    # which case protection would actively choose against the writer.
     older = _older_variant(column, gloss)
     if older is not None:
         return Decision(column.index, older, Reason.ORTHOGRAPHY_GUARD,
                         dict(column.variants), CONFIDENCE[Reason.ORTHOGRAPHY_GUARD])
+
+    protected = _protected_variant(column, gloss)
+    if protected is not None:
+        return Decision(column.index, protected, Reason.PROTECTED_TERM,
+                        dict(column.variants), CONFIDENCE[Reason.PROTECTED_TERM])
 
     top = column.text
     if column.votes(top) > len(column.variants) / 2:

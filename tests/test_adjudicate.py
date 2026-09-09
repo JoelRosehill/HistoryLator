@@ -206,3 +206,29 @@ def test_summary_counts_reasons() -> None:
     assert stats["by_reason"]["unresolved"] == 1
     assert stats["lines_needing_review"] == 2
     assert 0 < stats["disagreement_rate"] < 0.5
+
+
+def test_orthography_guard_outranks_protection() -> None:
+    """A regression, and the reason the guards run in the order they do.
+
+    The writer spells it 'WachtMeister'. The glossary headword is the ordinary
+    'Wachtmeister', which is also exactly what a model produces. With the
+    protection check running first it fired on the *modernised* variant, because
+    that was the one matching the glossary, and so actively chose against the
+    writer. Orthography settles it before protection ever looks.
+    """
+    result = adjudicate_line(
+        0, read(kraken="von dem WachtMeister vertreten", vlm="von dem Wachtmeister vertreten")
+    )
+    assert "WachtMeister" in result.text
+    assert result.disputed[0].reason is Reason.ORTHOGRAPHY_GUARD
+
+
+def test_internal_capitals_survive_a_majority() -> None:
+    result = adjudicate_line(
+        0,
+        read(kraken="die kleine KaffeKanne tragen",
+             vlm="die kleine Kaffeekanne tragen",
+             api="die kleine Kaffeekanne tragen"),
+    )
+    assert "KaffeKanne" in result.text

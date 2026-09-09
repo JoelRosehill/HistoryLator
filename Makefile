@@ -1,15 +1,23 @@
 PY ?= python3
 export PYTHONPATH := src
 
-.PHONY: help restore test clean-derived
+.PHONY: help restore layout review test clean-derived
 
 help:
 	@echo "make restore   stage 1: clean camera originals into data/01_normalized"
+	@echo "make layout    stage 2: segment restored pages into line crops"
+	@echo "make review    stage 5: build the offline review file to send out"
 	@echo "make test      run the test suite"
 	@echo "make clean-derived  delete every derived stage, keeping data/00_raw"
 
 restore:
 	$(PY) -m historylator.cli restore
+
+layout:
+	$(PY) -m historylator.cli layout
+
+review:
+	$(PY) -m historylator.cli review
 
 test:
 	$(PY) -m pytest -q

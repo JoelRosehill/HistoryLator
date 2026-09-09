@@ -66,8 +66,28 @@ train:
   holdout_pages: 5                # never trained on; the only honest CER measure
 
 translate:
-  model: qwen3:32b-q4_K_M
-  base_url: http://localhost:11434/v1
-  context_paragraphs: 2           # on each side, for pronoun and register continuity
-  passes: [draft, critique, revise, backtranslate]
+  target: lv                      # Latvian now; English deferred, same verified German
+  context_paragraphs: 2           # each side, for pronoun and register continuity
+  passes: [draft, glossary, critique, revise, backtranslate]
   backtranslation_divergence_threshold: 0.25
+
+  draft:
+    # TildeOpen is a BASE model, not instruction-tuned, so it takes a raw
+    # completion endpoint and a few-shot prompt. Q4_K_S is 18 GB and leaves
+    # room for KV cache on 22 GB; Q5_K_M is 22.3 GB and does not fit.
+    model: tildeopen-30b-q4_k_s
+    base_url: http://localhost:8080
+    temperature: 0.0
+
+  check:
+    # Different model family, so its mistakes are not the same mistakes.
+    # Handles critique, revision and back-translation.
+    model: eurollm-9b-instruct
+    base_url: http://localhost:11434/v1
+    temperature: 0.0
+
+fluency:
+  # Deliberately deferred. Runs only over verified raw text, so that smoothing
+  # can never bury an error that then gets verified as correct.
+  enabled: false
+  model: tildeopen-30b-q4_k_s
