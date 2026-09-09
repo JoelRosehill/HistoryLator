@@ -8,7 +8,7 @@ from pathlib import Path
 
 import cv2
 
-from .config import DATA_DIR, project
+from .config import DATA_DIR, PROJECT_ROOT, project
 from .restore import restore_page
 
 
@@ -99,9 +99,140 @@ def cmd_review(args: argparse.Namespace) -> int:
     return 0
 
 
+
+
+def cmd_capture(args: argparse.Namespace) -> int:
+    from .capture import check_session, write_manifest
+
+    src = Path(args.input or DATA_DIR / "00_raw")
+    report = check_session(src, project().get("capture", {}))
+    if not report.checks:
+        print(f"no photographs in {src}", file=sys.stderr)
+        return 1
+
+    for check in report.checks:
+        print(check.summary())
+        for reason in check.rejections:
+            print(f"    reject: {reason}")
+        for warning in check.warnings:
+            print(f"    warn:   {warning}")
+
+    for warning in report.exif_warnings:
+        print(f"\n! {warning}")
+
+    manifest = write_manifest(report, src / "capture-manifest.json")
+    print(f"\n{report.reshoot_list()}")
+    print(f"manifest: {manifest}")
+    return 1 if report.rejected else 0
+
+
+def cmd_htr(args: argparse.Namespace) -> int:
+    from .transcribe import find_manifests, transcribe_page
+
+    layout_dir = Path(args.input or DATA_DIR / "02_layout")
+    htr_dir = Path(args.output or DATA_DIR / "03_htr")
+    manifests = find_manifests(layout_dir)
+    if not manifests:
+        print(f"no segmented pages in {layout_dir}; run `make layout` first", file=sys.stderr)
+        return 1
+
+    cfg = project().get("htr", {})
+    order = list(cfg.get("engines", ["kraken", "vlm"]))
+    print(f"engines: {' -> '.join(order)} (loaded one at a time)")
+
+    failures = 0
+    for manifest in manifests:
+        readings = transcribe_page(manifest, htr_dir, order, cfg, force=args.force)
+        got = {name: len(lines) for name, lines in readings.readings.items()}
+        print(f"{readings.page}: {got}")
+        for error in readings.errors[:5]:
+            print(f"    ! {error}")
+        failures += len(readings.errors)
+
+    print(f"\n{len(manifests)} page(s) transcribed -> {htr_dir}")
+    if failures:
+        print(f"{failures} engine error(s); adjudication will use what succeeded.")
+    return 0
+
+
+def cmd_adjudicate(args: argparse.Namespace) -> int:
+    from .transcribe import adjudicate_page, estimate_cost, find_manifests
+
+    layout_dir = Path(args.layout or DATA_DIR / "02_layout")
+    htr_dir = Path(args.input or DATA_DIR / "03_htr")
+    out_dir = Path(args.output or DATA_DIR / "04_consensus")
+
+    manifests = find_manifests(layout_dir)
+    if not manifests:
+        print(f"no segmented pages in {layout_dir}", file=sys.stderr)
+        return 1
+
+    total_calls = 0
+    for manifest in manifests:
+        try:
+            stats = adjudicate_page(manifest, htr_dir, out_dir,
+                                    use_tiebreak=not args.no_tiebreak)
+        except FileNotFoundError as exc:
+            print(f"{manifest.parent.name}: {exc}", file=sys.stderr)
+            continue
+        total_calls += stats["tiebreak_calls"]
+        print(
+            f"{stats['page']}: {stats['words']} words, "
+            f"{stats['disputed_words']} disputed ({stats['disagreement_rate']:.1%}), "
+            f"{stats['lines_needing_review']} line(s) for review"
+        )
+        print(f"    {stats['by_reason']}")
+
+    print(f"\nwritten -> {out_dir}")
+    if total_calls:
+        print(f"tiebreaker: {estimate_cost(total_calls)}")
+    return 0
+
+
+def cmd_ingest(args: argparse.Namespace) -> int:
+    from .ingest import count_groundtruth, ingest_review
+
+    answers = Path(args.answers)
+    if not answers.exists():
+        print(f"no such review file: {answers}", file=sys.stderr)
+        return 1
+
+    groundtruth = Path(args.groundtruth or PROJECT_ROOT / "groundtruth")
+    try:
+        result = ingest_review(
+            answers,
+            Path(args.consensus or DATA_DIR / "04_consensus"),
+            Path(args.output or DATA_DIR / "05_verified"),
+            groundtruth,
+            Path(args.layout or DATA_DIR / "02_layout"),
+            force=args.force,
+        )
+    except (FileNotFoundError, FileExistsError, ValueError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+    print(result.summary())
+    for warning in result.warnings:
+        print(f"    ! {warning}")
+    if result.changed_lines:
+        print(f"    changed lines: {result.changed_lines}")
+
+    pages, lines = count_groundtruth(groundtruth)
+    print(f"\nground truth now: {pages} page(s), {lines} line(s)")
+    for milestone in project().get("train", {}).get("retrain_at_verified_pages", []):
+        if pages >= milestone:
+            print(f"past the {milestone}-page mark; worth re-running `make train`")
+            break
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="historylator")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    p_capture = sub.add_parser("capture", help="stage 0: check photographs before you stop shooting")
+    p_capture.add_argument("-i", "--input", help="default data/00_raw")
+    p_capture.set_defaults(func=cmd_capture)
 
     p_restore = sub.add_parser("restore", help="stage 1: clean camera originals")
     p_restore.add_argument("-i", "--input", help="default data/00_raw")
@@ -112,6 +243,29 @@ def main(argv: list[str] | None = None) -> int:
     p_layout.add_argument("-i", "--input", help="default data/01_normalized")
     p_layout.add_argument("-o", "--output", help="default data/02_layout")
     p_layout.set_defaults(func=cmd_layout)
+
+
+    p_htr = sub.add_parser("htr", help="stage 3: transcribe line crops with each engine")
+    p_htr.add_argument("-i", "--input", help="default data/02_layout")
+    p_htr.add_argument("-o", "--output", help="default data/03_htr")
+    p_htr.add_argument("--force", action="store_true", help="re-run engines, ignoring the cache")
+    p_htr.set_defaults(func=cmd_htr)
+
+    p_adj = sub.add_parser("adjudicate", help="stage 4: decide what each line says")
+    p_adj.add_argument("-i", "--input", help="default data/03_htr")
+    p_adj.add_argument("-o", "--output", help="default data/04_consensus")
+    p_adj.add_argument("--layout", help="default data/02_layout")
+    p_adj.add_argument("--no-tiebreak", action="store_true", help="skip the remote engine")
+    p_adj.set_defaults(func=cmd_adjudicate)
+
+    p_ing = sub.add_parser("ingest", help="apply a review file and write verified text")
+    p_ing.add_argument("answers", help="the JSON downloaded from the review tool")
+    p_ing.add_argument("-o", "--output", help="default data/05_verified")
+    p_ing.add_argument("--consensus", help="default data/04_consensus")
+    p_ing.add_argument("--layout", help="default data/02_layout")
+    p_ing.add_argument("--groundtruth", help="default groundtruth/")
+    p_ing.add_argument("--force", action="store_true", help="overwrite verified text")
+    p_ing.set_defaults(func=cmd_ingest)
 
     p_review = sub.add_parser("review", help="stage 5: build the offline review file")
     p_review.add_argument("-i", "--input", help="default data/04_consensus")

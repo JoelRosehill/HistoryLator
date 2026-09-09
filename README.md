@@ -39,22 +39,36 @@ lines are ever sent.
 
 | Stage | State |
 | --- | --- |
-| 0 capture | Guide written; quality gate pending |
+| 0 capture | Working and tested |
 | 1 restore | Working and tested |
 | 2 layout | Working and tested |
-| 3 htr | Written; needs a GPU and models to run |
+| 3 htr | Orchestrated and tested; needs a GPU and models for real readings |
 | 4 adjudicate | Working and tested |
 | 5 review | Working and tested |
+| ingest | Working and tested |
 | 6 train | Not started; needs volume |
 | 7 compose | Not started; needs volume |
 | 8 translate | Written and tested; needs the models to run |
 | fluency | Deferred by design, see below |
 
-Page 54 is the only page photographed so far, and it is the fixture for
-everything above. Nothing has been transcribed by machine yet: the transcription
-in `groundtruth/p0054.txt` is a first pass I read by eye, and the Latvian in
-`data/07_translation/lv_raw/p0054.md` is likewise mine, not pipeline output.
-Both are labelled as such.
+The whole chain runs end to end today:
+
+```
+make all                              # capture -> restore -> layout -> htr -> adjudicate -> review
+make ingest FILE=review-p0054.json    # the reviewer's answers -> verified text + training data
+```
+
+Page 54 is the only page photographed so far and is the fixture for all of it.
+Nothing has been transcribed by a real model yet: `groundtruth/p0054.txt` is a
+first pass I read by eye, and the Latvian in `data/07_translation/lv_raw/` is
+likewise mine. Both are labelled as such.
+
+To exercise the full pipeline with no GPU and no network, point at the offline
+config, which fills every engine slot with a replay engine:
+
+```
+HISTORYLATOR_CONFIG=config/offline.yaml make all
+```
 
 ## Latvian
 

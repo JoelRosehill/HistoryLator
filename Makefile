@@ -1,14 +1,24 @@
 PY ?= python3
 export PYTHONPATH := src
 
-.PHONY: help restore layout review test clean-derived
+.PHONY: help all capture restore layout htr adjudicate review ingest test clean-derived
 
 help:
+	@echo "make all       capture -> restore -> layout -> htr -> adjudicate -> review"
+	@echo "make capture   stage 0: check photographs BEFORE you pack the book away"
 	@echo "make restore   stage 1: clean camera originals into data/01_normalized"
 	@echo "make layout    stage 2: segment restored pages into line crops"
+	@echo "make htr       stage 3: transcribe line crops with each engine"
+	@echo "make adjudicate stage 4: decide what each line says"
 	@echo "make review    stage 5: build the offline review file to send out"
+	@echo "make ingest FILE=review-p0054.json   apply the reviewer's answers"
 	@echo "make test      run the test suite"
 	@echo "make clean-derived  delete every derived stage, keeping data/00_raw"
+
+all: restore layout htr adjudicate review
+
+capture:
+	$(PY) -m historylator.cli capture
 
 restore:
 	$(PY) -m historylator.cli restore
@@ -16,8 +26,18 @@ restore:
 layout:
 	$(PY) -m historylator.cli layout
 
+htr:
+	$(PY) -m historylator.cli htr
+
+adjudicate:
+	$(PY) -m historylator.cli adjudicate
+
 review:
 	$(PY) -m historylator.cli review
+
+ingest:
+	@test -n "$(FILE)" || (echo "usage: make ingest FILE=review-p0054.json" && exit 1)
+	$(PY) -m historylator.cli ingest "$(FILE)"
 
 test:
 	$(PY) -m pytest -q

@@ -26,8 +26,16 @@ def _load(path: Path) -> dict[str, Any]:
 
 @functools.lru_cache(maxsize=1)
 def project() -> dict[str, Any]:
-    """The project config, cached."""
-    return _load(CONFIG_DIR / "project.yaml")
+    """The project config, cached.
+
+    HISTORYLATOR_CONFIG points at an alternative file. That is how the pipeline
+    is exercised end to end without a GPU, by swapping the engine slots for
+    replay engines, and how a second book would be run through the same code.
+    """
+    import os
+
+    override = os.environ.get("HISTORYLATOR_CONFIG")
+    return _load(Path(override) if override else CONFIG_DIR / "project.yaml")
 
 
 @dataclass(frozen=True)

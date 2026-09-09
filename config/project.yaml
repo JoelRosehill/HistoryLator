@@ -40,8 +40,11 @@ layout:
   header_mask_frac: 0.11
 
 htr:
+  # Run order. The first engine wins bare ties, so the faithful character-level
+  # reader comes first. Each slot's `type` selects the implementation, which is
+  # how the whole pipeline can be exercised offline with replay engines.
   engines: [kraken, vlm]
-  tiebreak_engine: api
+  tiebreak_budget: 500            # cap on remote calls per page
   kraken:
     base_model: models/mccatmus.mlmodel     # Zenodo 13788177
     finetuned_model: models/hand_v1.mlmodel # produced by train.py

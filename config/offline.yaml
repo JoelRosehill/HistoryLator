@@ -1,0 +1,53 @@
+# Offline configuration: the whole pipeline with no GPU and no network.
+#
+# Every engine slot is filled by a replay engine serving recorded text, so the
+# orchestration, adjudication, review and ingest paths can be exercised and
+# tested exactly as they run for real. Point at it with:
+#
+#     HISTORYLATOR_CONFIG=config/offline.yaml make htr adjudicate review
+
+book:
+  language: de
+  target_language: lv
+  orthography: "pre-1996"
+
+capture:
+  min_long_edge_px: 2400
+  target_long_edge_px: 3500
+  max_skew_deg: 3.0
+  min_sharpness: 120.0
+  min_mean_luma: 90
+  max_mean_luma: 225
+  max_clipped_highlight_frac: 0.02
+
+restore:
+  channel: red
+  suppress_ruling: true
+  illumination_sigma: 75
+  deskew: true
+
+layout:
+  segmentation_model: models/blla.mlmodel
+  header_mask_frac: 0.11
+
+htr:
+  engines: [kraken, vlm]
+  tiebreak_budget: 500
+  kraken:
+    type: replay
+    source: fixtures/replay/p0054.json
+  vlm:
+    type: replay
+    source: fixtures/replay/p0054.json
+  api:
+    # No key offline; the tiebreaker stands down and lines stay unresolved,
+    # which is the same path a missing key takes in production.
+    type: api
+
+adjudicate:
+  agreement_confidence: 0.97
+  review_threshold: 0.90
+
+train:
+  retrain_at_verified_pages: [30, 60, 120]
+  holdout_pages: 5
