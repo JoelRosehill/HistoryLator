@@ -106,7 +106,13 @@ def test_terms_are_protected(term: str) -> None:
 
 
 def test_glossary_supplies_notes_for_period_terms() -> None:
-    notes = glossary().translation_notes("Ausser zwei Dejouranten gingen die Knechte")
-    joined = " ".join(notes)
-    assert "duty man" in joined
-    assert "farmhand" in joined
+    """The target language is explicit at the call site, never inherited."""
+    source = "Ausser zwei Dejouranten gingen die Knechte"
+
+    latvian = " ".join(glossary().translation_notes(source, "lv"))
+    assert "dežurants" in latvian
+    assert "kalps" in latvian
+
+    english = " ".join(glossary().translation_notes(source, "en"))
+    assert "duty man" in english
+    assert "farmhand" in english

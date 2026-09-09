@@ -39,74 +39,128 @@ terms:
   # --- Russian Empire administrative and measurement vocabulary -----------
   Werst:
     en: verst
+    lv: verste
+    lv_stem: verst
+    lv_note: "Pl. verstis. Latvian carries the Russian unit directly."
     note: "Russian unit of distance, ~1.0668 km. 20 Werst is roughly 21 km."
     variants: [Werste, Wersten]
   Kreisstadt:
     en: district town
+    lv: apriņķa pilsēta
+    lv_stem: apriņķ
     note: "Administrative centre of a Kreis, the district below governorate level."
   Gouvernement:
     en: governorate
+    lv: guberņa
+    lv_stem: guberņ
     note: "Province of the Russian Empire."
   Rubel:
     en: rouble
+    lv: rublis
+    lv_stem: rubl
   Kopeke:
     en: kopeck
+    lv: kapeika
+    lv_stem: kapeik
 
   # --- Estate and household life ------------------------------------------
   Dejourant:
     en: duty man
+    lv: dežurants
+    lv_stem: dežurant
+    lv_note: "Pl. dežuranti. Latvian has the same French loan, so this is the word itself rather than a paraphrase."
     note: "From French 'de jour'. A farmhand kept back on rota while the others
            had leave. Baltic German and Russian military usage. NOT a surname
            and NOT to be read as 'Dejeuner'."
     variants: [Dejouranten, Dejouranth, Dejourant]
   Leutezimmer:
     en: servants' hall
+    lv: ļaužu istaba
+    lv_stem: ļauž
+    lv_note: "Also 'kalpu istaba'. Pl. ļaužu istabas."
     note: "The room where the estate's hired hands lived and ate."
     variants: [Leutezimmern]
   Badstube:
     en: bathhouse
+    lv: pirts
+    lv_stem: pirt
+    lv_note: "The exact institution, not a translation of it. Saturday bathing before the evening meal is a pirts ritual."
     note: "The estate sauna. Latvian 'pirts'. Saturday bathing before the
            evening meal is the ritual being described."
   Knecht:
     en: farmhand
+    lv: kalps
+    lv_stem: kalp
+    lv_note: "Pl. kalpi."
     variants: [Knechte, Knechten]
   Magd:
     en: maidservant
+    lv: kalpone
+    lv_stem: kalpon
+    lv_note: "Pl. kalpones. On an estate chiefly a dairymaid."
     note: "On an estate, chiefly a dairymaid. Rendered 'maidservant', not 'maid'."
     variants: ["Mägde", "Mägden"]
   Krug:
     en: inn
+    lv: krogs
+    lv_stem: krog
+    lv_note: "Roadside inn. Check context: never the drinking vessel."
     note: "Baltic German usage: a roadside inn or tavern, not a drinking vessel.
            Check context before translating."
   Riege:
     en: drying barn
+    lv: rija
+    lv_stem: rij
+    lv_note: "The German word is itself a Baltic borrowing, so the Latvian restores the original rather than translating away from it."
     note: "Baltic German: barn for drying grain before threshing."
   Gutshof:
     en: manor estate
+    lv: muiža
+    lv_stem: muiž
+    lv_note: "The central word of this whole world. English has no equivalent."
     variants: [Gut, Gutes, Herrenhaus]
 
   # --- Ranks and address ---------------------------------------------------
   Wachtmeister:
     en: sergeant-major
+    lv: vahmistrs
+    lv_stem: vahmistr
+    lv_note: "Period rank. 'Virsseržants' is the modern equivalent but anachronistic here."
     note: "Cavalry or gendarmerie NCO. Here the man left in charge on Sundays."
   Herr:
     en: master
+    lv: kungs
+    lv_stem: kung
+    lv_note: "Pl. kungi. 'Abi kungi' for 'die beiden Herrn', the two masters of the estate."
     note: "In this household context 'die beiden Herrn' are the two masters of
            the estate, not a polite 'Mr'."
 
   # --- Domestic and religious ---------------------------------------------
   Sonnabend:
     en: Saturday
+    lv: sestdiena
+    lv_stem: sestdien
     note: "Northern German for Samstag. Preserve the German form in the
            diplomatic text; translate plainly as Saturday."
   Predigt:
     en: sermon
+    lv: sprediķis
+    lv_stem: sprediķ
+    lv_note: "Read aloud at home here, not preached in church."
     note: "Here a printed sermon read aloud at home, not one preached in church."
   Kreuzstich:
     en: cross-stitch
+    lv: krustdūriens
+    lv_stem: krustdūrien
   Mutti:
     en: Mummy
+    lv: mamma
+    lv_stem: mamm
+    lv_note: "Affectionate. Keep the warmth; not 'māte'."
     note: "Affectionate. Keep the warmth; do not flatten to 'Mother'."
   Andacht:
     en: devotions
+    lv: dievbijība
+    lv_stem: dievbij
+    lv_note: "Adjectival use 'andächtig' -> 'dievbijīgs'."
     variants: ["andächtig", "andächtigen"]
