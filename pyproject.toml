@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "historylator"
+version = "0.1.0"
+description = "High-fidelity digitization and translation of handwritten memoirs"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+    "opencv-python-headless>=4.9",
+    "pillow>=10.0",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+# Installed on the GPU machine only.
+htr = ["kraken>=5.2"]
+serve = ["vllm>=0.6", "openai>=1.40"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+historylator = "historylator.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

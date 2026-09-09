@@ -1,0 +1,5 @@
+# Manual page boxes for uncontrolled photographs.
+# Fractions of frame width/height: [x0, y0, x1, y1]
+# Controlled captures (background masked with black card) need no entry here.
+
+p0054: [0.085, 0.03, 0.835, 0.89]

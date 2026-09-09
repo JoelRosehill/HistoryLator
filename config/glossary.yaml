@@ -1,0 +1,112 @@
+# Protected lexicon and orthography rules.
+#
+# Two jobs:
+#   1. Terms here are IMMUNE from "correction" by any engine. If a model
+#      replaces one with a modern or standard-German equivalent, that is a
+#      normalization error, not a reading, and gets flagged.
+#   2. Each term carries a fixed English rendering plus a note, so the
+#      translator never has to improvise a period term twice.
+
+orthography:
+  # This writer systematically avoids the eszett and writes 'ss' throughout.
+  # That is a personal and regional habit, and it is exactly what a German
+  # language model will silently "fix". Whenever one engine reads 'ss' and
+  # another reads 'ss'-as-eszett, the 'ss' form wins and the line is flagged.
+  writer_avoids_eszett: true
+  eszett_pairs:
+    - [Ausser, "Außer"]
+    - [ausser, "außer"]
+    - [sassen, "saßen"]
+    - [sass, "saß"]
+    - [spassige, "spaßige"]
+    - [musste, "mußte"]
+    - [mussten, "mußten"]
+    - [Strasse, "Straße"]
+    - [gross, "groß"]
+    - [grosse, "große"]
+    - [weiss, "weiß"]
+    - [heisst, "heißt"]
+    - [liess, "ließ"]
+  # Other modernizations to detect and reject.
+  reject_modernizations:
+    - [Sonnabend, Samstag]        # northern German; the writer's word
+    - [Kaffee, Cafe]
+    - [Thee, Tee]
+    - [Thür, "Tür"]
+
+terms:
+
+  # --- Russian Empire administrative and measurement vocabulary -----------
+  Werst:
+    en: verst
+    note: "Russian unit of distance, ~1.0668 km. 20 Werst is roughly 21 km."
+    variants: [Werste, Wersten]
+  Kreisstadt:
+    en: district town
+    note: "Administrative centre of a Kreis, the district below governorate level."
+  Gouvernement:
+    en: governorate
+    note: "Province of the Russian Empire."
+  Rubel:
+    en: rouble
+  Kopeke:
+    en: kopeck
+
+  # --- Estate and household life ------------------------------------------
+  Dejourant:
+    en: duty man
+    note: "From French 'de jour'. A farmhand kept back on rota while the others
+           had leave. Baltic German and Russian military usage. NOT a surname
+           and NOT to be read as 'Dejeuner'."
+    variants: [Dejouranten, Dejouranth, Dejourant]
+  Leutezimmer:
+    en: servants' hall
+    note: "The room where the estate's hired hands lived and ate."
+    variants: [Leutezimmern]
+  Badstube:
+    en: bathhouse
+    note: "The estate sauna. Latvian 'pirts'. Saturday bathing before the
+           evening meal is the ritual being described."
+  Knecht:
+    en: farmhand
+    variants: [Knechte, Knechten]
+  Magd:
+    en: maidservant
+    note: "On an estate, chiefly a dairymaid. Rendered 'maidservant', not 'maid'."
+    variants: ["Mägde", "Mägden"]
+  Krug:
+    en: inn
+    note: "Baltic German usage: a roadside inn or tavern, not a drinking vessel.
+           Check context before translating."
+  Riege:
+    en: drying barn
+    note: "Baltic German: barn for drying grain before threshing."
+  Gutshof:
+    en: manor estate
+    variants: [Gut, Gutes, Herrenhaus]
+
+  # --- Ranks and address ---------------------------------------------------
+  Wachtmeister:
+    en: sergeant-major
+    note: "Cavalry or gendarmerie NCO. Here the man left in charge on Sundays."
+  Herr:
+    en: master
+    note: "In this household context 'die beiden Herrn' are the two masters of
+           the estate, not a polite 'Mr'."
+
+  # --- Domestic and religious ---------------------------------------------
+  Sonnabend:
+    en: Saturday
+    note: "Northern German for Samstag. Preserve the German form in the
+           diplomatic text; translate plainly as Saturday."
+  Predigt:
+    en: sermon
+    note: "Here a printed sermon read aloud at home, not one preached in church."
+  Kreuzstich:
+    en: cross-stitch
+  Mutti:
+    en: Mummy
+    note: "Affectionate. Keep the warmth; do not flatten to 'Mother'."
+  Andacht:
+    en: devotions
+    variants: ["andächtig", "andächtigen"]

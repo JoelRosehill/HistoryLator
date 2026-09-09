@@ -1,0 +1,26 @@
+# Page images are large and are the family's own material. They live on disk
+# and in your backups, not in git. The downscaled fixture in tests/ is the
+# exception, and is tracked deliberately.
+data/00_raw/*
+!data/00_raw/.gitkeep
+!data/00_raw/crops.yaml
+data/01_normalized/*
+data/02_layout/*
+data/03_htr/*
+data/04_consensus/*
+data/06_reading/*
+data/07_translation/*
+!data/*/.gitkeep
+
+# Verified transcriptions ARE tracked: they are the expensive human output.
+!data/05_verified/**
+
+# Model weights
+models/*
+!models/.gitkeep
+
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+.venv/
