@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import urllib.error
 import urllib.request
 
@@ -21,11 +22,15 @@ log = logging.getLogger(__name__)
 DEFAULT_TIMEOUT = 600
 
 
-def _post(url: str, payload: dict, timeout: int = DEFAULT_TIMEOUT) -> dict:
+def _post(url: str, payload: dict, timeout: int = DEFAULT_TIMEOUT,
+          api_key: str = "") -> dict:
+    headers = {"Content-Type": "application/json"}
+    if api_key and api_key != "none":
+        headers["Authorization"] = f"Bearer {api_key}"
     request = urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        headers=headers,
         method="POST",
     )
     try:
@@ -89,9 +94,20 @@ class ChatBackend:
         self.model = cfg.get("model", "eurollm-9b-instruct")
         self.temperature = float(cfg.get("temperature", 0.0))
         self.timeout = int(cfg.get("timeout", DEFAULT_TIMEOUT))
-        self.api_key = cfg.get("api_key", "none")
+        # Read from the environment, never from config. Config is committed to
+        # git; an API key put there leaks the moment the repo is shared, and
+        # this one is shared with family.
+        self.api_key = os.environ.get(cfg.get("api_key_env", ""), "") or cfg.get(
+            "api_key", "none"
+        )
+        self.key_env = cfg.get("api_key_env", "")
 
     def chat(self, system: str, user: str, max_tokens: int) -> str:
+        if self.key_env and self.api_key in ("", "none"):
+            raise RuntimeError(
+                f"{self.key_env} is not set. Export it, or switch to a local "
+                "model in config."
+            )
         payload = {
             "model": self.model,
             "temperature": self.temperature,
@@ -101,7 +117,8 @@ class ChatBackend:
                 {"role": "user", "content": user},
             ],
         }
-        data = _post(f"{self.base_url}/chat/completions", payload, self.timeout)
+        data = _post(f"{self.base_url}/chat/completions", payload, self.timeout,
+                     api_key=self.api_key)
         return str(data["choices"][0]["message"]["content"] or "")
 
     def complete(self, prompt: str, stops: list[str], max_tokens: int) -> str:
@@ -113,8 +130,23 @@ class ChatBackend:
         return text
 
 
-def build_backends(cfg: dict) -> tuple[CompletionBackend, ChatBackend | None]:
+def _build_one(cfg: dict):
+    """Pick the endpoint shape from the slot's declared type.
+
+    A base model needs a raw completion endpoint; wrapping its few-shot prompt
+    in a chat template would surround it with scaffolding it never saw in
+    training. An instruction-tuned model is the reverse. The full profile drafts
+    with a base model and the lite profile drafts through a chat API, so the
+    shape cannot be assumed from the slot.
+    """
+    kind = (cfg or {}).get("type", "completion")
+    if kind == "chat":
+        return ChatBackend(cfg)
+    return CompletionBackend(cfg)
+
+
+def build_backends(cfg: dict):
     """The drafting model and the checking model, from config."""
-    draft = CompletionBackend(cfg.get("draft", {}))
+    draft = _build_one(cfg.get("draft", {}))
     check_cfg = cfg.get("check")
-    return draft, ChatBackend(check_cfg) if check_cfg else None
+    return draft, _build_one(check_cfg) if check_cfg else None

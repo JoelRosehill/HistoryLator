@@ -338,9 +338,23 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
     return 0
 
 
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    """Check the machine against the configured profile, before a long run."""
+    from .hardware import check, format_report
+
+    report = check(project())
+    print(format_report(report))
+    return 0 if report.ok else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="historylator")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    p_doc = sub.add_parser("doctor", help="check this machine against the profile")
+    p_doc.set_defaults(func=cmd_doctor)
 
     p_capture = sub.add_parser("capture", help="stage 0: check photographs before you stop shooting")
     p_capture.add_argument("-i", "--input", help="default data/00_raw")

@@ -1,10 +1,11 @@
 PY ?= python3
 export PYTHONPATH := src
 
-.PHONY: help all capture restore layout htr adjudicate review ingest \
+.PHONY: help doctor all capture restore layout htr adjudicate review ingest \
         compose translate evaluate test clean-derived
 
 help:
+	@echo "make doctor    check this machine against the configured profile"
 	@echo "make all       capture -> restore -> layout -> htr -> adjudicate -> review"
 	@echo "make capture   stage 0: check photographs BEFORE you pack the book away"
 	@echo "make restore   stage 1: clean camera originals into data/01_normalized"
@@ -20,6 +21,9 @@ help:
 	@echo "make clean-derived  delete every derived stage, keeping data/00_raw"
 
 all: restore layout htr adjudicate review
+
+doctor:
+	$(PY) -m historylator.cli doctor
 
 capture:
 	$(PY) -m historylator.cli capture

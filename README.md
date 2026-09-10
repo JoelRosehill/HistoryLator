@@ -123,21 +123,43 @@ Before photographing anything, read `docs/capture-guide.md`. Capture quality
 dominates every downstream choice, and it is the only stage that cannot be
 redone without the book in front of you.
 
-## Models
+## Hardware
 
-Everything runs locally on 22 GB of VRAM, one model at a time.
+Two profiles. Run `make doctor` first; it compares the profile against the
+machine and reports what will not fit.
 
-| Role | Model | Size |
+| | Full | Lite |
 | --- | --- | --- |
-| Faithful transcription | Kraken, McCATMuS base | ~3 GB |
-| Second reading | Qwen3-VL-30B-A3B-Instruct-AWQ | ~18 GB |
-| Tiebreak, disputed lines only | DeepSeek V4-Flash-Vision | remote, pennies |
-| Latvian translation | TildeOpen-30B Q4_K_S | 18 GB |
-| Critique and back-translation | EuroLLM-9B-Instruct Q5 | ~6.5 GB |
+| VRAM | 22 GB | **11 GB** |
+| RAM | 32 GB | 16 GB |
+| Second reading | Qwen3-VL-30B-A3B-AWQ, 18 GB | Qwen3-VL-8B-AWQ, 6 GB |
+| Translation | TildeOpen-30B, 18 GB | DeepSeek text API |
+| Cost | free | about $0.30 for the book |
 
-TildeOpen is a base model, not instruction-tuned, so it takes a few-shot prompt
-on a raw completion endpoint and its output is validated rather than trusted.
-Q5_K_M is 22.3 GB and does not fit; Q4_K_S at 18 GB leaves room for KV cache.
+```
+HISTORYLATOR_CONFIG=config/lite.yaml make doctor
+HISTORYLATOR_CONFIG=config/lite.yaml make all
+```
+
+Stages run one model at a time and release before the next loads, so what
+matters is the largest single model, never the sum.
+
+**Lite mode costs reviewer time, not fidelity.** The smaller vision model reads
+handwriting less well, so it disagrees with Kraken more often, and every
+disagreement goes to a human. Nothing wrong reaches the text that would not have
+reached it on the larger model; there is simply more to check. Fine-tuning
+narrows the gap, since a Kraken trained on this hand carries most of the reading.
+
+Translation is the opposite: the API produces *better* Latvian than the local
+model the full profile uses, for about thirty cents. Only text is sent; page
+images never leave the machine.
+
+**Turing cards must set `dtype: float16`.** The RTX 2080 Ti has no bfloat16,
+vLLM defaults to bf16, and the run dies after the weights are loaded with an
+error that does not point at the cause. `config/lite.yaml` sets it. See
+`docs/hardware.md`.
+
+API keys come from the environment, never from config, because config is in git.
 
 ## Layout
 

@@ -1,0 +1,110 @@
+# Lite profile: 11 GB VRAM, 16 GB RAM.
+#
+#     HISTORYLATOR_CONFIG=config/lite.yaml make all
+#
+# What changes from the full profile, and why.
+#
+# The vision engine drops from Qwen3-VL-30B-A3B (18 GB) to Qwen3-VL-8B (~6 GB).
+# That is the real cost of this profile, and it is worth being precise about
+# where the cost lands: the 8B reads handwriting less well, so it will disagree
+# with Kraken more often. Every disagreement goes to a human. So lite mode buys
+# hardware compatibility with reviewer time, not with fidelity. Nothing wrong
+# reaches the text that would not have reached it before.
+#
+# Fine-tuning narrows the gap further rather than widening it. Once Kraken is
+# trained on this hand it carries most of the reading, and the vision engine
+# matters less with every retraining round.
+#
+# Translation moves to the API. TildeOpen-30B is 18 GB and cannot run here at
+# all, and a 9B local model would be a real step down in Latvian. The API sends
+# text only, never page images, and costs roughly $0.30 for the whole book.
+
+book:
+  language: de
+  target_language: lv
+  region: "Baltic German"
+  script: "Latin cursive"
+  orthography: "pre-1996"
+
+capture:
+  min_long_edge_px: 2400
+  target_long_edge_px: 3500
+  max_skew_deg: 3.0
+  min_sharpness: 120.0
+  min_mean_luma: 90
+  max_mean_luma: 225
+  max_clipped_highlight_frac: 0.02
+
+restore:
+  channel: red
+  suppress_ruling: true
+  ruling_redness_threshold: 45
+  ruling_min_run_px: 90
+  illumination_sigma: 75
+  deskew: true
+  binarize: false
+
+layout:
+  segmentation_model: models/blla.mlmodel
+  header_mask_frac: 0.11
+
+htr:
+  engines: [kraken, vlm]
+  tiebreak_budget: 500
+
+  kraken:
+    base_model: models/mccatmus.mlmodel
+    finetuned_model: models/hand_v1.mlmodel
+    vram_gb: 3
+
+  vlm:
+    model: Qwen/Qwen3-VL-8B-Instruct-AWQ
+    base_url: http://localhost:8000/v1
+    vram_gb: 6
+    # REQUIRED on Turing. The RTX 2080 Ti has no bfloat16 (that needs compute
+    # 8.0; Turing is 7.5). vLLM defaults to bf16 and crashes *after* loading
+    # the weights, with an error that does not point at this line.
+    dtype: float16
+    # Leave room for the CUDA context and KV cache on an 11 GB card.
+    gpu_memory_utilization: 0.85
+    max_model_len: 8192
+
+  api:
+    provider: deepseek
+    model: deepseek-v4-flash-vision-exp
+    base_url: https://api.deepseek.com/v1
+    api_key_env: DEEPSEEK_API_KEY
+
+adjudicate:
+  agreement_confidence: 0.97
+  review_threshold: 0.90
+
+train:
+  retrain_at_verified_pages: [30, 60, 120]
+  holdout: []
+
+translate:
+  target: lv
+  context_paragraphs: 2
+  passes: [draft, glossary, critique, revise, backtranslate]
+  backtranslation_divergence_threshold: 0.25
+
+  draft:
+    # Text only. Page images never leave the machine.
+    type: chat
+    model: deepseek-chat
+    base_url: https://api.deepseek.com/v1
+    api_key_env: DEEPSEEK_API_KEY
+    temperature: 0.0
+    vram_gb: 0
+
+  check:
+    type: chat
+    model: deepseek-chat
+    base_url: https://api.deepseek.com/v1
+    api_key_env: DEEPSEEK_API_KEY
+    temperature: 0.0
+    vram_gb: 0
+
+fluency:
+  enabled: false

@@ -48,9 +48,10 @@ htr:
   kraken:
     base_model: models/mccatmus.mlmodel     # Zenodo 13788177
     finetuned_model: models/hand_v1.mlmodel # produced by train.py
+    vram_gb: 3
   vlm:
     model: Qwen/Qwen3-VL-30B-A3B-Instruct-AWQ
-    max_vram_gb: 18
+    vram_gb: 18
     base_url: http://localhost:8000/v1
   api:
     # Called ONLY on lines where kraken and vlm disagree.
@@ -81,16 +82,21 @@ translate:
     # TildeOpen is a BASE model, not instruction-tuned, so it takes a raw
     # completion endpoint and a few-shot prompt. Q4_K_S is 18 GB and leaves
     # room for KV cache on 22 GB; Q5_K_M is 22.3 GB and does not fit.
+    type: completion
     model: tildeopen-30b-q4_k_s
     base_url: http://localhost:8080
     temperature: 0.0
+    vram_gb: 18
 
   check:
     # Different model family, so its mistakes are not the same mistakes.
-    # Handles critique, revision and back-translation.
+    # Handles critique, revision and back-translation. Instruction-tuned, so
+    # it takes a chat endpoint rather than a raw completion.
+    type: chat
     model: eurollm-9b-instruct
     base_url: http://localhost:11434/v1
     temperature: 0.0
+    vram_gb: 7
 
 fluency:
   # Deliberately deferred. Runs only over verified raw text, so that smoothing
