@@ -9,11 +9,12 @@ data/02_layout/*
 data/03_htr/*
 data/04_consensus/*
 data/06_reading/*
-data/07_translation/*
 !data/*/.gitkeep
 
-# Verified transcriptions ARE tracked: they are the expensive human output.
+# Verified transcriptions and translations ARE tracked: both cost human
+# attention rather than GPU hours, which is the scarce resource here.
 !data/05_verified/**
+!data/07_translation/**
 
 # Model weights
 models/*

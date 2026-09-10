@@ -89,6 +89,12 @@ SEED_EXEMPLARS: list[tuple[str, str]] = [
         "melken mussten.",
         "Kalpones nevarēja aiziet. Vismaz ne visas, jo viņām taču bija jāslauc govis.",
     ),
+    # Demonstrates the marker rule. A base model learns from the pattern far
+    # more reliably than from the instruction above it.
+    (
+        "Der Wachtmeister erzählte mir manch [?] Geschichte aus seinem Leben.",
+        "Vahmistrs man stāstīja ne vienu vien [?] stāstu no savas dzīves.",
+    ),
 ]
 
 
@@ -107,7 +113,11 @@ def build_prompt(
     exemplars = exemplars or SEED_EXEMPLARS
     notes = gloss.translation_notes(segment.source, lang)
 
-    parts: list[str] = []
+    parts: list[str] = [
+        "Tulko no vācu valodas latviski. Simbolus [?] un [??] apzīmē "
+        "nesalasāmu vietu oriģinālā: pārkopē tos tieši tādus, nekad neaizpildi "
+        "tos ar uzminētu vārdu."
+    ]
     if notes:
         parts.append(
             "Vārdnīca / Glossar (šie termini jātulko tieši tā):\n" + "\n".join(notes)

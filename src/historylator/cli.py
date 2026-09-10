@@ -226,6 +226,118 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     return 0
 
 
+
+
+def cmd_compose(args: argparse.Namespace) -> int:
+    from .compose import compose_all
+
+    paragraphs = compose_all(
+        Path(args.input or DATA_DIR / "05_verified"),
+        Path(args.layout or DATA_DIR / "02_layout"),
+        Path(args.output or DATA_DIR / "06_reading"),
+    )
+    if not paragraphs:
+        print("no verified pages to compose; run `make ingest` first", file=sys.stderr)
+        return 1
+
+    flagged = [p for p in paragraphs if p.confidence < 1.0]
+    print(f"{len(paragraphs)} paragraph(s) from "
+          f"{len({pg for p in paragraphs for pg in p.pages})} page(s)")
+    for paragraph in flagged:
+        print(f"    ? {paragraph.anchor}: {paragraph.notes[0]}")
+    if flagged:
+        print(f"\n{len(flagged)} boundary/ies uncertain. These affect translation "
+              "context only; the diplomatic text keeps the writer's lineation.")
+    return 0
+
+
+def cmd_translate(args: argparse.Namespace) -> int:
+    import json as _json
+
+    from .backends import build_backends
+    from .translate import Segment, exemplars_from_verified, segment_text, translate_segment
+
+    reading = Path(args.input or DATA_DIR / "06_reading") / "reading.json"
+    if not reading.exists():
+        print(f"no composed text at {reading}; run `make compose` first", file=sys.stderr)
+        return 1
+
+    data = _json.loads(reading.read_text(encoding="utf-8"))
+    paragraphs = [p["text"] for p in data["paragraphs"]]
+    anchors = [p["anchor"] for p in data["paragraphs"]]
+
+    cfg = project().get("translate", {})
+    draft, check = build_backends(cfg)
+    segments = segment_text(paragraphs, int(cfg.get("context_paragraphs", 2)))
+
+    out_dir = Path(args.output or DATA_DIR / "07_translation") / "lv_raw"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    results, flagged = [], 0
+    for segment, anchor in zip(segments, anchors):
+        result = translate_segment(segment, draft, check, cfg=cfg)
+
+        # An unreachable model server fails identically for every segment.
+        # Reporting it once and stopping beats several hundred copies of the
+        # same line, and nothing useful is produced by carrying on.
+        if any("cannot reach" in w for w in result.warnings):
+            print(f"{result.warnings[0]}", file=sys.stderr)
+            print("Start the model server, then re-run `make translate`.",
+                  file=sys.stderr)
+            return 1
+
+        results.append((anchor, result))
+        if result.needs_review:
+            flagged += 1
+            print(f"    ? {anchor}: {'; '.join(result.warnings + result.missing_terms)[:90]}")
+
+    lines = []
+    for anchor, result in results:
+        lines.append(f"### {anchor}\n\n> {result.source}\n\n{result.text}\n")
+    (out_dir / "lv_raw.md").write_text("\n---\n\n".join(lines), encoding="utf-8")
+    (out_dir / "lv_raw.json").write_text(
+        _json.dumps([
+            {"anchor": a, "source": r.source, "text": r.text, "passes": r.passes,
+             "missing_terms": r.missing_terms, "warnings": r.warnings,
+             "divergence": r.divergence}
+            for a, r in results
+        ], indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    print(f"\n{len(results)} segment(s) -> {out_dir}")
+    if flagged:
+        print(f"{flagged} need review before the fluency pass.")
+    return 0
+
+
+def cmd_evaluate(args: argparse.Namespace) -> int:
+    from .evaluate import compare, evaluate, write_scores
+
+    scores_path = Path(args.output or PROJECT_ROOT / "models" / "scores.json")
+    deltas = []
+    result = evaluate(
+        Path(args.verified or DATA_DIR / "05_verified"),
+        Path(args.consensus or DATA_DIR / "04_consensus"),
+        Path(args.groundtruth or PROJECT_ROOT / "groundtruth"),
+    )
+    if result.scores:
+        deltas = compare(result, scores_path)
+
+    for score in result.scores:
+        print(f"{score.page}: CER {score.cer:.2%}  WER {score.wer:.2%} "
+              f"({score.characters} chars)")
+    print(f"\n{result.summary()}")
+    for line in deltas:
+        print(f"    {line}")
+    for warning in result.warnings:
+        print(f"    ! {warning}")
+
+    if result.scores:
+        write_scores(result, scores_path)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="historylator")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -266,6 +378,25 @@ def main(argv: list[str] | None = None) -> int:
     p_ing.add_argument("--groundtruth", help="default groundtruth/")
     p_ing.add_argument("--force", action="store_true", help="overwrite verified text")
     p_ing.set_defaults(func=cmd_ingest)
+
+
+    p_comp = sub.add_parser("compose", help="stage 7: verified lines -> paragraphs")
+    p_comp.add_argument("-i", "--input", help="default data/05_verified")
+    p_comp.add_argument("-o", "--output", help="default data/06_reading")
+    p_comp.add_argument("--layout", help="default data/02_layout")
+    p_comp.set_defaults(func=cmd_compose)
+
+    p_tr = sub.add_parser("translate", help="stage 8: German -> raw Latvian")
+    p_tr.add_argument("-i", "--input", help="default data/06_reading")
+    p_tr.add_argument("-o", "--output", help="default data/07_translation")
+    p_tr.set_defaults(func=cmd_translate)
+
+    p_ev = sub.add_parser("evaluate", help="CER/WER against held-out pages only")
+    p_ev.add_argument("-o", "--output", help="default models/scores.json")
+    p_ev.add_argument("--verified", help="default data/05_verified")
+    p_ev.add_argument("--consensus", help="default data/04_consensus")
+    p_ev.add_argument("--groundtruth", help="default groundtruth/")
+    p_ev.set_defaults(func=cmd_evaluate)
 
     p_review = sub.add_parser("review", help="stage 5: build the offline review file")
     p_review.add_argument("-i", "--input", help="default data/04_consensus")

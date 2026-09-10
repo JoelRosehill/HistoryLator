@@ -33,6 +33,7 @@ class RestoreReport:
     skew_corrected_deg: float = 0.0
     page_box: tuple[int, int, int, int] | None = None
     page_source: str = ""
+    shadow_trim: tuple[int, int] | None = None
     crop_box: tuple[int, int, int, int] | None = None
     ink_contrast: float = 0.0
     warnings: list[str] = field(default_factory=list)
@@ -43,6 +44,7 @@ class RestoreReport:
             f"{self.source.name}: page={self.page_source} channel={self.channel} "
             f"ruling={self.ruling_pixels_removed:,}px "
             f"skew={self.skew_corrected_deg:+.2f} deg "
+            f"shadow={self.shadow_trim} "
             f"crop={box} contrast={self.ink_contrast:.0f}"
         )
 
@@ -294,6 +296,45 @@ def rotate(gray: np.ndarray, degrees: float) -> np.ndarray:
     )
 
 
+def trim_edge_shadows(
+    gray: np.ndarray, max_dark_fraction: float = 0.15, max_trim: float = 0.12
+) -> tuple[np.ndarray, tuple[int, int]]:
+    """Cut the binding shadow running down the gutter edge of the page.
+
+    A bound book photographed flat still curves into its spine, leaving a dark
+    band at one edge. Left in, it does two kinds of damage that are easy to miss
+    because neither looks like an error: every line crop begins with a black
+    smudge that the transcription engines then have to read past, and the ink
+    extent of every line starts at the shadow rather than at the writing, which
+    destroys the left-margin signal that paragraph detection depends on.
+
+    The discriminator is column darkness measured down the whole page. On page
+    54 the shadow columns are 38-83% dark while text columns are about 1%, since
+    handwriting is sparse in any single column. Trimming is bounded and only
+    ever works inward from an edge, so it cannot reach into the text block.
+    """
+    height, width = gray.shape[:2]
+    if height == 0 or width == 0:
+        return gray, (0, width)
+
+    coverage = (gray < 120).mean(axis=0)
+    limit = max(1, int(width * max_trim))
+
+    # Take the furthest offending column within the limit rather than the first
+    # clean one, so a one-column gap in the shadow does not end the trim early.
+    left = 0
+    for x in range(limit):
+        if coverage[x] > max_dark_fraction:
+            left = x + 1
+    right = width
+    for x in range(width - 1, width - limit - 1, -1):
+        if coverage[x] > max_dark_fraction:
+            right = x
+    if right <= left:
+        return gray, (0, width)
+    return gray[:, left:right], (left, right)
+
+
 def crop_to_textblock(gray: np.ndarray, margin: int = 40) -> tuple[np.ndarray, tuple[int, int, int, int]]:
     """Trim to the written area plus a margin.
 
@@ -349,6 +390,9 @@ def restore_page(path: Path, cfg: dict | None = None) -> tuple[np.ndarray, Resto
         report.skew_corrected_deg = angle
         if abs(angle) > 5.0:
             report.warnings.append(f"large skew corrected ({angle:+.1f} deg); check framing")
+
+    gray, shadow_box = trim_edge_shadows(gray)
+    report.shadow_trim = (shadow_box[0], gray.shape[1] + shadow_box[0])
 
     gray, box = crop_to_textblock(gray)
     report.crop_box = box

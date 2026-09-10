@@ -1,7 +1,8 @@
 PY ?= python3
 export PYTHONPATH := src
 
-.PHONY: help all capture restore layout htr adjudicate review ingest test clean-derived
+.PHONY: help all capture restore layout htr adjudicate review ingest \
+        compose translate evaluate test clean-derived
 
 help:
 	@echo "make all       capture -> restore -> layout -> htr -> adjudicate -> review"
@@ -12,6 +13,9 @@ help:
 	@echo "make adjudicate stage 4: decide what each line says"
 	@echo "make review    stage 5: build the offline review file to send out"
 	@echo "make ingest FILE=review-p0054.json   apply the reviewer's answers"
+	@echo "make compose   stage 7: verified lines -> paragraphs"
+	@echo "make translate stage 8: German -> raw Latvian"
+	@echo "make evaluate  CER/WER against held-out pages only"
 	@echo "make test      run the test suite"
 	@echo "make clean-derived  delete every derived stage, keeping data/00_raw"
 
@@ -38,6 +42,15 @@ review:
 ingest:
 	@test -n "$(FILE)" || (echo "usage: make ingest FILE=review-p0054.json" && exit 1)
 	$(PY) -m historylator.cli ingest "$(FILE)"
+
+compose:
+	$(PY) -m historylator.cli compose
+
+translate:
+	$(PY) -m historylator.cli translate
+
+evaluate:
+	$(PY) -m historylator.cli evaluate
 
 test:
 	$(PY) -m pytest -q

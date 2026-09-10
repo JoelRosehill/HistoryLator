@@ -66,7 +66,10 @@ adjudicate:
 
 train:
   retrain_at_verified_pages: [30, 60, 120]
-  holdout_pages: 5                # never trained on; the only honest CER measure
+  # Named, not counted. A count lets the holdout drift as pages are added, and
+  # the whole value of a holdout is that it never changes. Pick these once,
+  # early, spread across the book, and never transcribe them into groundtruth/.
+  holdout: []                     # e.g. [p0060, p0112, p0177, p0203, p0244]
 
 translate:
   target: lv                      # Latvian now; English deferred, same verified German

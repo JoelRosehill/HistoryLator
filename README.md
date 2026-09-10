@@ -46,16 +46,20 @@ lines are ever sent.
 | 4 adjudicate | Working and tested |
 | 5 review | Working and tested |
 | ingest | Working and tested |
-| 6 train | Not started; needs volume |
-| 7 compose | Not started; needs volume |
-| 8 translate | Written and tested; needs the models to run |
+| 7 compose | Working and tested |
+| 8 translate | Wired and tested; needs the models to run |
+| evaluate | Working and tested |
+| 6 train | Not started; needs about thirty verified pages first |
 | fluency | Deferred by design, see below |
 
-The whole chain runs end to end today:
+Every stage runs from the command line:
 
 ```
-make all                              # capture -> restore -> layout -> htr -> adjudicate -> review
-make ingest FILE=review-p0054.json    # the reviewer's answers -> verified text + training data
+make all                              # capture -> ... -> review
+make ingest FILE=review-p0054.json    # answers -> verified text + training data
+make compose                          # verified lines -> paragraphs
+make translate                        # German -> raw Latvian
+make evaluate                         # CER/WER, held-out pages only
 ```
 
 Page 54 is the only page photographed so far and is the fixture for all of it.
@@ -63,7 +67,7 @@ Nothing has been transcribed by a real model yet: `groundtruth/p0054.txt` is a
 first pass I read by eye, and the Latvian in `data/07_translation/lv_raw/` is
 likewise mine. Both are labelled as such.
 
-To exercise the full pipeline with no GPU and no network, point at the offline
+To exercise the pipeline with no GPU and no network, point at the offline
 config, which fills every engine slot with a replay engine:
 
 ```

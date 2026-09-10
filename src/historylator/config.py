@@ -49,6 +49,8 @@ class Glossary:
     """
 
     terms: dict[str, dict[str, Any]]
+    #: Which section each term came from, for reporting.
+    kinds: dict[str, str]
     protected: frozenset[str]
     eszett_map: dict[str, str]
     rejected: dict[str, str]
@@ -113,8 +115,17 @@ class Glossary:
 @functools.lru_cache(maxsize=1)
 def glossary() -> Glossary:
     raw = _load(CONFIG_DIR / "glossary.yaml")
-    terms = raw.get("terms", {}) or {}
     ortho = raw.get("orthography", {}) or {}
+
+    # Common nouns, places and people share one lookup. They differ only in
+    # where they come from and how often they change: places are known up front,
+    # people accumulate during review.
+    terms: dict[str, dict[str, Any]] = {}
+    kinds: dict[str, str] = {}
+    for section in ("terms", "places", "people"):
+        for term, meta in (raw.get(section) or {}).items():
+            terms[term] = meta
+            kinds[term] = section
 
     protected: set[str] = set()
     for term, meta in terms.items():
@@ -127,6 +138,7 @@ def glossary() -> Glossary:
 
     return Glossary(
         terms=terms,
+        kinds=kinds,
         protected=frozenset(protected),
         eszett_map=eszett_map,
         rejected=rejected,

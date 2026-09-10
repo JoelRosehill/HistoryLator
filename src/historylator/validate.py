@@ -34,6 +34,41 @@ LATVIAN_DIACRITICS = set("āčēģīķļņšūžĀČĒĢĪĶĻŅŠŪŽ")
 WORD_RE = re.compile(r"\w+", re.UNICODE)
 
 
+MARKER_RE = re.compile(r"\[\?{1,2}\]")
+
+
+def count_markers(text: str) -> int:
+    """How many illegibility markers the text carries."""
+    return len(MARKER_RE.findall(text))
+
+
+def markers_preserved(source: str, translation: str) -> tuple[bool, str]:
+    """Whether the translation carries the source's uncertainty forward.
+
+    This guards the last unguarded hole in the pipeline. `[?]` means the page
+    could not be read, and a translation model handed one will not copy it: it
+    writes the word the sentence seems to want. The result is fluent, confident
+    Latvian standing exactly where the evidence ran out, and nothing downstream
+    can tell it apart from a real reading.
+
+    Dropping a marker is the failure. Adding one is only ever a model being
+    unnecessarily cautious, so it is reported but not fatal.
+    """
+    in_source = count_markers(source)
+    in_translation = count_markers(translation)
+
+    if in_translation < in_source:
+        return False, (
+            f"uncertainty lost: source has {in_source} illegible marker(s), "
+            f"translation has {in_translation}. An unreadable word was filled in."
+        )
+    if in_translation > in_source:
+        return True, (
+            f"translation added {in_translation - in_source} marker(s) not in the source"
+        )
+    return True, ""
+
+
 @dataclass
 class Validation:
     ok: bool = True
@@ -130,6 +165,12 @@ def validate_latvian(
 
     if "ß" in translation:
         result.warnings.append("eszett in Latvian output; source text leaked through")
+
+    preserved, marker_note = markers_preserved(source, translation)
+    if not preserved:
+        result.fail(marker_note)
+    elif marker_note:
+        result.warnings.append(marker_note)
 
     # A base model repeating itself is a classic runaway completion.
     words = WORD_RE.findall(translation.lower())

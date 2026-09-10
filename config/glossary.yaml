@@ -171,3 +171,93 @@ terms:
     lv_stem: dievbij
     lv_note: "Adjectival use 'andächtig' -> 'dievbijīgs'."
     variants: ["andächtig", "andächtigen"]
+
+# --- Places -----------------------------------------------------------------
+#
+# Baltic place names come in German/Latvian doublets. The memoir uses the
+# German forms, because that is what its writer spoke; the Latvian translation
+# should use the Latvian ones, because that is what the places are called where
+# the events happened. Handled here rather than left to the model, which would
+# otherwise transliterate the German and invent a town that does not exist.
+#
+# Stems follow the same rule as the common nouns: Latvian declines place names
+# too, so Cēsis surfaces as Cēsīs and Cēsu.
+
+places:
+  Riga:
+    lv: Rīga
+    lv_stem: Rīg
+    en: Riga
+  Wenden:
+    lv: Cēsis
+    lv_stem: Cēs
+    en: Wenden
+    note: "German name for Cēsis, in Vidzeme."
+  Wolmar:
+    lv: Valmiera
+    lv_stem: Valmier
+    en: Wolmar
+  Mitau:
+    lv: Jelgava
+    lv_stem: Jelgav
+    en: Mitau
+    note: "Capital of the Duchy of Courland."
+  Libau:
+    lv: Liepāja
+    lv_stem: Liepāj
+    en: Libau
+  Windau:
+    lv: Ventspils
+    lv_stem: Ventspil
+    en: Windau
+  Dünaburg:
+    lv: Daugavpils
+    lv_stem: Daugavpil
+    en: Dünaburg
+  Dorpat:
+    lv: Tartu
+    lv_stem: Tart
+    en: Dorpat
+    note: "Now in Estonia."
+  Reval:
+    lv: Tallina
+    lv_stem: Tallin
+    en: Reval
+  Pernau:
+    lv: Pērnava
+    lv_stem: Pērnav
+    en: Pernau
+  Düna:
+    lv: Daugava
+    lv_stem: Daugav
+    en: Düna
+    note: "The river."
+  Livland:
+    lv: Vidzeme
+    lv_stem: Vidzem
+    en: Livonia
+    note: "The governorate, not the medieval state."
+  Kurland:
+    lv: Kurzeme
+    lv_stem: Kurzem
+    en: Courland
+  Estland:
+    lv: Igaunija
+    lv_stem: Igaunij
+    en: Estonia
+
+# --- People -----------------------------------------------------------------
+#
+# Empty until the book names someone. Added during review, because that is when
+# a name first appears and when a human can confirm its spelling.
+#
+# The reason this section exists at all: Latvian declines personal names, so the
+# same great-grandmother is Anna, Annas, Annai and Annu across four sentences.
+# Without a canonical entry and a stem, each surfaces as a different person.
+#
+#   Anna:
+#     lv: Anna
+#     lv_stem: Ann
+#     note: "The writer's mother. First named on p0061."
+
+people: {}

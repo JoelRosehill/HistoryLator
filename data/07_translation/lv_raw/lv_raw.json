@@ -1,0 +1,112 @@
+[
+  {
+    "anchor": "p0054:0-1",
+    "source": "Unsre Mutter schickt mich her, „ Ob der Kaffe fertig wär.",
+    "text": "",
+    "passes": [],
+    "missing_terms": [],
+    "warnings": [
+      "draft failed: RuntimeError: cannot reach http://localhost:8080/completion: [Errno 111] Connection refused. Is the model server running?"
+    ],
+    "divergence": 0.0
+  },
+  {
+    "anchor": "p0054:2-3",
+    "source": "Wenn er noch nicht fertig ist Soll er bleiben wo er ist. \"",
+    "text": "",
+    "passes": [],
+    "missing_terms": [],
+    "warnings": [
+      "draft failed: RuntimeError: cannot reach http://localhost:8080/completion: [Errno 111] Connection refused. Is the model server running?"
+    ],
+    "divergence": 0.0
+  },
+  {
+    "anchor": "p0054:4-6",
+    "source": "Zur Strafe für diese Neckerei musste er die kleine KaffeKanne tragen während wir die Körbchen mit dem frischen duftenden Gebäck hinterdrein trugen.",
+    "text": "",
+    "passes": [],
+    "missing_terms": [],
+    "warnings": [
+      "draft failed: RuntimeError: cannot reach http://localhost:8080/completion: [Errno 111] Connection refused. Is the model server running?"
+    ],
+    "divergence": 0.0
+  },
+  {
+    "anchor": "p0054:7-11",
+    "source": "Sonntags fuhren die beiden Herrn meistens schon frühe in die nächste Kreisstadt welche 20 Werst von uns lag. Wahrscheinlich hatten sie geschäftliches zu erledigen und Besuche zu machen. Doch am Nachmittag waren sie schon zeitig wieder zu hause.",
+    "text": "",
+    "passes": [],
+    "missing_terms": [],
+    "warnings": [
+      "draft failed: RuntimeError: cannot reach http://localhost:8080/completion: [Errno 111] Connection refused. Is the model server running?"
+    ],
+    "divergence": 0.0
+  },
+  {
+    "anchor": "p0054:12-18",
+    "source": "In der Zeit ihrer Abwesenheit wurden sie von dem WachtMeister vertreten. Das war ein gemütlicher älterer Mann der mir gerne manch spassige Geschichte aus seinem Solda ten leben erzählte. Fast die Hälfte der Soldaten hatten auch Urlaub den Sonntag über und die zerstreuten sich in die umliegenden Dörfer. —",
+    "text": "",
+    "passes": [],
+    "missing_terms": [],
+    "warnings": [
+      "draft failed: RuntimeError: cannot reach http://localhost:8080/completion: [Errno 111] Connection refused. Is the model server running?"
+    ],
+    "divergence": 0.0
+  },
+  {
+    "anchor": "p0054:19-23",
+    "source": "In unseren Leutezimmern wurde es am Sonnabend abend auch sehr still. Nach der Badstube gab es sofort das Abendessen. Ausser zwei Dejouranten gingen alsdann fast alle Knechte weg zu ihren Angehörigen in den Dörfern.",
+    "text": "",
+    "passes": [],
+    "missing_terms": [],
+    "warnings": [
+      "draft failed: RuntimeError: cannot reach http://localhost:8080/completion: [Errno 111] Connection refused. Is the model server running?"
+    ],
+    "divergence": 0.0
+  },
+  {
+    "anchor": "p0054:24-26",
+    "source": "Die Mägde konnten nicht weggehen. Wenigstens nicht alle, da sie doch melken mussten. Doch zeigten sie keine auffallende Trauer darüber.",
+    "text": "",
+    "passes": [],
+    "missing_terms": [],
+    "warnings": [
+      "draft failed: RuntimeError: cannot reach http://localhost:8080/completion: [Errno 111] Connection refused. Is the model server running?"
+    ],
+    "divergence": 0.0
+  },
+  {
+    "anchor": "p0054:27-27",
+    "source": "Der Werktag war auch für sie früh beendet.",
+    "text": "",
+    "passes": [],
+    "missing_terms": [],
+    "warnings": [
+      "draft failed: RuntimeError: cannot reach http://localhost:8080/completion: [Errno 111] Connection refused. Is the model server running?"
+    ],
+    "divergence": 0.0
+  },
+  {
+    "anchor": "p0054:28-30",
+    "source": "Sie sassen auf der nahen Wiese sangen und nähten im Kreuzstich hübsche Muster auf ihre Handtücher oder Hemdärmel.",
+    "text": "",
+    "passes": [],
+    "missing_terms": [],
+    "warnings": [
+      "draft failed: RuntimeError: cannot reach http://localhost:8080/completion: [Errno 111] Connection refused. Is the model server running?"
+    ],
+    "divergence": 0.0
+  },
+  {
+    "anchor": "p0054:31-34",
+    "source": "Am Sonntag morgen nach dem Kaffee las mein Vater immer eine Predigt. Mutti und ich waren die einzigen, aber andächtigen Zuhörerinnen .",
+    "text": "",
+    "passes": [],
+    "missing_terms": [],
+    "warnings": [
+      "draft failed: RuntimeError: cannot reach http://localhost:8080/completion: [Errno 111] Connection refused. Is the model server running?"
+    ],
+    "divergence": 0.0
+  }
+]
