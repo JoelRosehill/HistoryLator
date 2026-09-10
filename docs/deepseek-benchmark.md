@@ -1,5 +1,10 @@
 # DeepSeek benchmark, page 54
 
+**Conclusion: `deepseek-flash`, reasoning disabled, for every role.** Pinned in
+`src/historylator/models.py`. It is also the vision engine: plain flash reads
+handwriting better than DeepSeek's dedicated vision endpoint, and v4-pro cannot
+read images at all.
+
 Ten paragraphs of real verified German from page 54, translated to Latvian
 through the pipeline's own prompt and checked by its own glossary and
 validation. Draft pass only; the full four-pass run is roughly 3x.
@@ -89,3 +94,55 @@ gross divergence.
 
 The two checks that did catch real errors were the glossary and validation.
 Those are the load-bearing ones.
+
+
+## Vision: the same model wins
+
+Five handwritten line crops from page 54, scored against the verified text.
+
+| Line | deepseek-flash | deepseek-v4-flash-vision-exp |
+| --- | --- | --- |
+| 4 | 60.0% | 104.0% |
+| 8 | 5.7% | 7.5% |
+| 13 | 7.0% | 7.0% |
+| 21 | **0.0%** | 2.2% |
+| 29 | 36.4% | 27.3% |
+| **Mean CER** | **21.8%** | 29.6% |
+
+`deepseek-v4-pro` declines images outright.
+
+Two things follow, and the second is more important than the first.
+
+**22% character error is weak.** A fine-tuned Kraken should reach 1-2%. This
+engine is a tiebreaker on disputed lines, never a primary reader, and the
+numbers say to keep it that way.
+
+**The errors are bimodal, not uniformly mediocre.** Usually within a few
+percent; occasionally an entirely invented sentence. Line 4 came back as
+plausible German prose sharing almost nothing with the ink. A hallucination
+that gets an equal vote can swing a column to nonsense while looking confident,
+so `transcribe.tiebreak_is_plausible` discards a remote reading that resembles
+neither local engine. The floor, 0.58, sits in the measured gap between the
+invention at 0.51 and the worst honest reading at 0.65.
+
+## The wrong-paragraph failure, and its real cause
+
+Pro returned a fluent, accurate translation of the wrong paragraph twice in ten.
+Flash did it once. Both were pulling a paragraph out of the surrounding context
+block and translating that instead of the target.
+
+This turned out to be a prompt-structure flaw rather than a model flaw. Context
+sat loose in the middle of the prompt, between the glossary and the exemplars,
+where it reads as just more German. Fencing it explicitly and moving the target
+to the very end fixed it: page 54 went from one flagged segment of ten to zero.
+
+## Final state
+
+With flash pinned, reasoning off, the context fenced and the duplicate
+truncation bug removed from `ChatBackend.complete`:
+
+| | Before | After |
+| --- | --- | --- |
+| Segments flagged | 10 of 10 | **0 of 10** |
+| Wall clock | 52s | 41s |
+| Terms dropped | 0 | 0 |

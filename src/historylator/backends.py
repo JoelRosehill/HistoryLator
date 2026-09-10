@@ -17,6 +17,10 @@ import os
 import urllib.error
 import urllib.request
 
+from .models import (
+    DEEPSEEK_MAX_TOKENS, DEEPSEEK_MODEL, DEEPSEEK_THINKING, warn_if_rejected,
+)
+
 log = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT = 600
@@ -91,7 +95,10 @@ class ChatBackend:
 
     def __init__(self, cfg: dict) -> None:
         self.base_url = cfg.get("base_url", "http://localhost:11434/v1").rstrip("/")
-        self.model = cfg.get("model", "eurollm-9b-instruct")
+        self.model = cfg.get("model", DEEPSEEK_MODEL)
+        rejected = warn_if_rejected(self.model)
+        if rejected:
+            log.warning("%s", rejected)
         self.temperature = float(cfg.get("temperature", 0.0))
         self.timeout = int(cfg.get("timeout", DEFAULT_TIMEOUT))
         # Read from the environment, never from config. Config is committed to
@@ -108,8 +115,8 @@ class ChatBackend:
         # few-shot exemplars does not need deliberation, so it is off unless a
         # profile asks for it. Note that thinking mode also ignores
         # temperature, so leaving it on quietly loses reproducibility too.
-        self.thinking = bool(cfg.get("thinking", False))
-        self.max_tokens = int(cfg.get("max_tokens", 4096))
+        self.thinking = bool(cfg.get("thinking", DEEPSEEK_THINKING))
+        self.max_tokens = int(cfg.get("max_tokens", DEEPSEEK_MAX_TOKENS))
 
     def chat(self, system: str, user: str, max_tokens: int) -> str:
         if self.key_env and self.api_key in ("", "none"):
@@ -131,13 +138,31 @@ class ChatBackend:
                      api_key=self.api_key)
         return str(data["choices"][0]["message"]["content"] or "")
 
+    #: Written in Latvian and stated as a translation task, not a completion
+    #: one. Asking an instruct model in English to "complete the pattern" made
+    #: it echo the German source on short segments, because continuing the
+    #: pattern from a one-line DE entry looks like producing another DE entry.
+    TRANSLATE_SYSTEM = (
+        "Tulko doto vācu tekstu latviski. Izvadi tikai tulkojumu latviešu "
+        "valodā, bez komentāriem un bez 'LV:' priekšvārda. Nekad neatkārto "
+        "vācu tekstu."
+    )
+
     def complete(self, prompt: str, stops: list[str], max_tokens: int) -> str:
-        text = self.chat("Complete the pattern. Output only the continuation.", prompt, max_tokens)
-        for stop in stops:
-            position = text.find(stop)
-            if position != -1:
-                text = text[:position]
-        return text
+        """Present a few-shot prompt to a chat model and return just the answer.
+
+        Delegates trimming to `validate.strip_completion` rather than
+        reimplementing it. The local copy that used to live here had the same
+        bug the shared one did: `find` returning zero truncated the answer to
+        nothing whenever the model opened with a stop label. Fixing it in one
+        place and leaving a duplicate behind meant one path stayed broken and
+        silently dropped a translation per page.
+        """
+        from .validate import strip_completion
+
+        return strip_completion(
+            self.chat(self.TRANSLATE_SYSTEM, prompt, max_tokens), stops
+        )
 
 
 def _build_one(cfg: dict):

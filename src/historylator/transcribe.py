@@ -137,6 +137,48 @@ def transcribe_page(
     return result
 
 
+def tiebreak_is_plausible(reading: str, existing: list[str], floor: float = 0.58) -> bool:
+    """Whether a remote reading is close enough to any local one to be a vote.
+
+    Measured on five handwritten lines of page 54, the remote engine averages
+    about 22% character error, but the distribution is bimodal rather than
+    uniformly mediocre: usually within a few percent, occasionally inventing an
+    entirely different sentence. On one line it returned plausible German prose
+    that shares almost nothing with the ink.
+
+    An invention that gets an equal vote can swing a column to nonsense, and it
+    arrives looking confident. So a reading that resembles neither local engine
+    is discarded rather than counted, and the line stays unresolved for the
+    human.
+
+    The floor comes from measurement rather than taste. Across five lines,
+    similarity against the true text was:
+
+        line 4   0.51   60.0% CER   hallucinated
+        line 29  0.65   36.4% CER   poor but genuinely tracking the ink
+        line 13  0.94    7.0% CER
+        line 8   0.95    5.7% CER
+        line 21  1.00    0.0% CER
+
+    0.58 is the gap between the invention and the worst honest reading. Two
+    caveats worth keeping: five lines is a small sample, and in production the
+    comparison is against the local engines rather than against truth, so the
+    ratios run a little lower. Revisit once real kraken output exists.
+
+    The asymmetry decides which way to err. Discarding a good outlier costs one
+    review item. Accepting a hallucination costs a wrong word in the book.
+    """
+    from difflib import SequenceMatcher
+
+    candidate = reading.strip()
+    if not candidate:
+        return False
+    return any(
+        SequenceMatcher(None, candidate, other.strip()).ratio() >= floor
+        for other in existing if other.strip()
+    )
+
+
 def tiebreak(
     decisions: list[LineDecision],
     readings: PageReadings,
@@ -171,7 +213,7 @@ def tiebreak(
 
     crops = dict(load_crops(manifest))
     gloss = glossary()
-    calls = 0
+    calls = discarded = 0
     by_index = {d.line_index: d for d in decisions}
 
     for decision in disputed:
@@ -182,9 +224,22 @@ def tiebreak(
         calls += 1
         if not reading.ok:
             continue
-        combined = readings.for_line(decision.line_index, order) + [reading]
-        by_index[decision.line_index] = adjudicate_line(decision.line_index, combined, gloss)
 
+        local = readings.for_line(decision.line_index, order)
+        if not tiebreak_is_plausible(reading.text, [r.text for r in local]):
+            log.info(
+                "line %d: discarding tiebreak reading, it resembles neither "
+                "local engine", decision.line_index
+            )
+            discarded += 1
+            continue
+
+        by_index[decision.line_index] = adjudicate_line(
+            decision.line_index, local + [reading], gloss
+        )
+
+    if discarded:
+        log.warning("discarded %d hallucinated tiebreak reading(s)", discarded)
     return [by_index[d.line_index] for d in decisions], calls
 
 

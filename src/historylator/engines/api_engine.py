@@ -19,6 +19,10 @@ import time
 import numpy as np
 
 from ..config import glossary
+from ..models import (
+    DEEPSEEK_BASE_URL, DEEPSEEK_KEY_ENV, DEEPSEEK_MODEL, DEEPSEEK_THINKING,
+    warn_if_rejected,
+)
 from .base import BatchMixin, LineReading, transcription_prompt
 from .vlm_engine import clean_generative_output
 
@@ -30,9 +34,12 @@ class ApiEngine(BatchMixin):
 
     def __init__(self, cfg: dict) -> None:
         self.cfg = cfg
-        self.model = cfg.get("model", "deepseek-v4-flash-vision-exp")
-        self.base_url = cfg.get("base_url", "https://api.deepseek.com/v1")
-        self.key_env = cfg.get("api_key_env", "DEEPSEEK_API_KEY")
+        self.model = cfg.get("model", DEEPSEEK_MODEL)
+        self.base_url = cfg.get("base_url", DEEPSEEK_BASE_URL)
+        self.key_env = cfg.get("api_key_env", DEEPSEEK_KEY_ENV)
+        rejected = warn_if_rejected(self.model)
+        if rejected:
+            log.warning("%s", rejected)
         self.prompt = transcription_prompt(sorted(glossary().protected))
         self.calls = 0
         self._client = None
@@ -68,7 +75,9 @@ class ApiEngine(BatchMixin):
                 response = self._get_client().chat.completions.create(
                     model=self.model,
                     temperature=0.0,
-                    max_tokens=self.cfg.get("max_tokens", 256),
+                    max_tokens=self.cfg.get("max_tokens", 512),
+                    extra_body={"thinking": {
+                        "type": "enabled" if DEEPSEEK_THINKING else "disabled"}},
                     messages=[
                         {
                             "role": "user",

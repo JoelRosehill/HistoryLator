@@ -122,13 +122,28 @@ def build_prompt(
         parts.append(
             "Vārdnīca / Glossar (šie termini jātulko tieši tā):\n" + "\n".join(notes)
         )
-    if segment.before or segment.after:
-        context = " ".join(x for x in (segment.before, segment.after) if x)
-        parts.append(f"Konteksts (netulkot):\n{context}")
 
     for source, target in exemplars:
         parts.append(f"DE: {source}\nLV: {target}")
-    parts.append(f"DE: {segment.source}\nLV:")
+
+    # Context goes after the exemplars and behind a fence, never before them.
+    # With it sitting loose in the middle of the prompt, both models sometimes
+    # translated a context paragraph instead of the target one and returned it
+    # as the answer: fluent, accurate, and about the wrong sentences. Pro did
+    # it twice in ten, flash once. Fencing it and putting the real task last
+    # removes the ambiguity about which German is the job.
+    if segment.before or segment.after:
+        context = " ".join(x for x in (segment.before, segment.after) if x)
+        parts.append(
+            "----- KONTEKSTS: NEPĀRTULKOT, tikai izpratnei -----\n"
+            f"{context}\n"
+            "----- KONTEKSTA BEIGAS -----"
+        )
+
+    parts.append(
+        "Tagad iztulko TIKAI šo vienu rindkopu:\n"
+        f"DE: {segment.source}\nLV:"
+    )
     return "\n\n".join(parts)
 
 

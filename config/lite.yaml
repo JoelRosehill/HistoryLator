@@ -71,7 +71,7 @@ htr:
 
   api:
     provider: deepseek
-    model: deepseek-v4-flash-vision-exp
+    model: deepseek-flash          # same model as translation; see docs/deepseek-benchmark.md
     base_url: https://api.deepseek.com/v1
     api_key_env: DEEPSEEK_API_KEY
 

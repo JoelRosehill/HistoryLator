@@ -66,11 +66,33 @@ def test_prompt_carries_the_glossary_for_terms_in_this_segment() -> None:
     assert "rija" not in prompt
 
 
-def test_context_is_marked_as_not_to_be_translated() -> None:
-    segment = Segment(0, GERMAN, before="Der Werktag war früh beendet.", after="Die Mägde sangen.")
+def test_context_is_fenced_and_the_target_comes_last() -> None:
+    """A regression that cost real translations.
+
+    With context sitting loose in the middle of the prompt, both DeepSeek
+    models sometimes translated a *context* paragraph and returned it as the
+    answer: fluent, accurate, about the wrong sentences. Fencing the context
+    and putting the target last fixed it, taking page 54 from one flagged
+    segment of ten to zero.
+    """
+    # Deliberately not GERMAN, which duplicates a seed exemplar and would make
+    # the ordering assertion find the exemplar rather than the target.
+    target = "Der Krug am Wege war schon geschlossen als wir vorbeifuhren."
+    segment = Segment(0, target, before="Der Werktag war früh beendet.", after="Die Mägde sangen.")
     prompt = build_prompt(segment, glossary())
-    assert "netulkot" in prompt
+
+    assert "NEPĀRTULKOT" in prompt
     assert "Der Werktag" in prompt
+
+    # The context must be closed before the task is stated, and the task must
+    # be the last thing the model reads.
+    assert prompt.index("KONTEKSTA BEIGAS") < prompt.index(target)
+    assert prompt.rstrip().endswith("LV:")
+
+
+def test_context_is_omitted_entirely_when_there_is_none() -> None:
+    prompt = build_prompt(Segment(0, GERMAN), glossary())
+    assert "KONTEKSTS" not in prompt
 
 
 def test_exemplars_come_from_the_book_once_verified_pairs_exist() -> None:
