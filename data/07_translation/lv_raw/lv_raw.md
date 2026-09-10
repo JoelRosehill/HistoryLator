@@ -10,7 +10,7 @@ Mūsu māte mani atsūtīja šurp, „Vai kafija būtu gatava.
 
 > Wenn er noch nicht fertig ist Soll er bleiben wo er ist. "
 
-Ja viņš vēl nav gatavs, lai paliek, kur viņš ir. "
+Ja viņš vēl nav gatavs, lai paliek tur, kur viņš ir. "
 
 ---
 
@@ -18,7 +18,7 @@ Ja viņš vēl nav gatavs, lai paliek, kur viņš ir. "
 
 > Zur Strafe für diese Neckerei musste er die kleine KaffeKanne tragen während wir die Körbchen mit dem frischen duftenden Gebäck hinterdrein trugen.
 
-Kā sodu par šo ķircināšanu viņam bija jānes mazais kafijas kanniņš, kamēr mēs nesām groziņus ar svaigiem, smaržīgiem konditorejas izstrādājumiem.
+Kā sodu par šo ķircināšanu viņam bija jānes mazā kafijas kanniņa, kamēr mēs nēsājām groziņus ar svaigu, smaržīgu cepumu.
 
 ---
 
@@ -26,7 +26,7 @@ Kā sodu par šo ķircināšanu viņam bija jānes mazais kafijas kanniņš, kam
 
 > Sonntags fuhren die beiden Herrn meistens schon frühe in die nächste Kreisstadt welche 20 Werst von uns lag. Wahrscheinlich hatten sie geschäftliches zu erledigen und Besuche zu machen. Doch am Nachmittag waren sie schon zeitig wieder zu hause.
 
-Svētdienās abi kungi parasti jau agri devās uz tuvāko apriņķa pilsētu, kas atradās divdesmit verstis no mums. Iespējams, viņiem bija jākārto darīšanas un jāveic apmeklējumi. Tomēr pēcpusdienā viņi jau laikus bija atpakaļ mājās.
+Svētdienās abi kungi parasti jau agri devās uz tuvāko apriņķa pilsētu, kas atradās divdesmit verstis no mums. Iespējams, viņiem bija jākārto darījumi un jāveic apmeklējumi. Tomēr pēcpusdienā viņi jau laikus bija atpakaļ mājās.
 
 ---
 
@@ -34,7 +34,7 @@ Svētdienās abi kungi parasti jau agri devās uz tuvāko apriņķa pilsētu, ka
 
 > In der Zeit ihrer Abwesenheit wurden sie von dem WachtMeister vertreten. Das war ein gemütlicher älterer Mann der mir gerne manch spassige Geschichte aus seinem Solda ten leben erzählte. Fast die Hälfte der Soldaten hatten auch Urlaub den Sonntag über und die zerstreuten sich in die umliegenden Dörfer. —
 
-Viņu prombūtnes laikā viņus aizvietoja vahmistrs. Tas bija omulīgs vecāks vīrs, kas man labprāt stāstīja dažādus jocīgus atgadījumus no sava kareivja mūža. Gandrīz pusei kareivju arī bija atvaļinājums visu svētdienu, un tie izklīda apkārtējos ciemos. —
+Viņu prombūtnes laikā viņus aizvietoja vahmistrs. Tas bija omulīgs vecāks vīrs, kas man labprāt stāstīja dažādus jocīgus stāstus no sava kareivja mūža. Gandrīz pusei kareivju arī bija atvaļinājums visu svētdienu, un tie izklīda pa apkārtējiem ciemiem. —
 
 ---
 
@@ -42,7 +42,7 @@ Viņu prombūtnes laikā viņus aizvietoja vahmistrs. Tas bija omulīgs vecāks 
 
 > In unseren Leutezimmern wurde es am Sonnabend abend auch sehr still. Nach der Badstube gab es sofort das Abendessen. Ausser zwei Dejouranten gingen alsdann fast alle Knechte weg zu ihren Angehörigen in den Dörfern.
 
-Mūsu ļaužu istabās sestdienas vakarā arī kļuva ļoti klusu. Pēc pirts uzreiz bija vakariņas. Bez diviem dežurantiem tad gandrīz visi kalpi aizgāja pie saviem piederīgajiem ciemos.
+Mūsu ļaužu istabās arī sestdienas vakarā kļuva ļoti klusu. Pēc pirts uzreiz bija vakariņas. Bez diviem dežurantiem tad gandrīz visi kalpi aizgāja pie saviem piederīgajiem ciemos.
 
 ---
 
@@ -50,7 +50,7 @@ Mūsu ļaužu istabās sestdienas vakarā arī kļuva ļoti klusu. Pēc pirts uz
 
 > Die Mägde konnten nicht weggehen. Wenigstens nicht alle, da sie doch melken mussten. Doch zeigten sie keine auffallende Trauer darüber.
 
-Kalpones nevarēja aiziet. Vismaz ne visas, jo viņām taču bija jāslauc govis. Tomēr viņas par to neizrādīja manāmu skumju.
+Kalpones nevarēja aiziet. Vismaz ne visas, jo viņām taču bija jāslauc govis. Tomēr viņas par to neizrādīja manāmas skumjas.
 
 ---
 

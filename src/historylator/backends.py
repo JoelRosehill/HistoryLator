@@ -185,3 +185,15 @@ def build_backends(cfg: dict):
     draft = _build_one(cfg.get("draft", {}))
     check_cfg = cfg.get("check")
     return draft, _build_one(check_cfg) if check_cfg else None
+
+
+def build_context_judge(cfg: dict):
+    """Stage 3's model, if the profile names a separate one.
+
+    Returning None means 'use the same model as stage 2', which is the default
+    and works. A different family here is the cheapest real improvement
+    available to the loop, because two judges from one family agree with each
+    other for reasons that have nothing to do with the translation.
+    """
+    verify_cfg = (cfg.get("verify") or {}).get("context")
+    return _build_one(verify_cfg) if verify_cfg else None

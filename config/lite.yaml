@@ -92,6 +92,19 @@ translate:
   backtranslation_divergence_threshold: 0.80
   retry_on_validation_failure: true
 
+  # The three-stage loop. Stage 1 translates, stage 2 checks every word against
+  # the German, stage 3 checks that the story is still the same story. A
+  # paragraph is accepted only when both judges approve and every mechanical
+  # check passes; anything else is redone with the findings attached.
+  #
+  # max_rounds is a budget, not a target. Most paragraphs settle in one round.
+  # Exhausting it is not a failure of the paragraph, it is the loop saying it
+  # could not settle the argument and a human should.
+  verify:
+    enabled: true
+    max_rounds: 3
+    chunk_words: 60          # longer paragraphs are judged in sentence-aligned pieces
+
   draft:
     # Text only. Page images never leave the machine.
     #

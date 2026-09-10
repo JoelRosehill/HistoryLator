@@ -5,92 +5,598 @@
     "text": "Mūsu māte mani atsūtīja šurp, „Vai kafija būtu gatava.",
     "passes": [
       "draft",
-      "glossary",
-      "backtranslate"
+      "glossary"
     ],
     "missing_terms": [],
     "warnings": [],
-    "divergence": 0.75
+    "divergence": 0.0,
+    "verify": {
+      "approved": true,
+      "stopped": "approved",
+      "rounds": [
+        {
+          "number": 1,
+          "text": "Mūsu māte mani atsūtīja šurp, „Vai kafija būtu gatava.",
+          "mechanical": [],
+          "verdicts": [
+            {
+              "stage": "grammar",
+              "approved": true,
+              "parse_failed": false,
+              "discarded": 0,
+              "who": [
+                {
+                  "de": "Unsre Mutter",
+                  "refers_to": "",
+                  "lv": "Mūsu māte",
+                  "agrees": true
+                },
+                {
+                  "de": "mich",
+                  "refers_to": "",
+                  "lv": "mani",
+                  "agrees": true
+                },
+                {
+                  "de": "Kaffe",
+                  "refers_to": "",
+                  "lv": "kafija",
+                  "agrees": true
+                }
+              ],
+              "issues": []
+            },
+            {
+              "stage": "context",
+              "approved": true,
+              "parse_failed": false,
+              "discarded": 0,
+              "who": [
+                {
+                  "de": "Unsre Mutter",
+                  "refers_to": "the speaker's mother",
+                  "lv": "Mūsu māte",
+                  "agrees": true
+                },
+                {
+                  "de": "mich",
+                  "refers_to": "the speaker (the child sent by the mother)",
+                  "lv": "mani",
+                  "agrees": true
+                }
+              ],
+              "issues": []
+            }
+          ]
+        }
+      ],
+      "outstanding": [],
+      "warnings": []
+    }
   },
   {
     "anchor": "p0054:2-3",
     "source": "Wenn er noch nicht fertig ist Soll er bleiben wo er ist. \"",
-    "text": "Ja viņš vēl nav gatavs, lai paliek, kur viņš ir. \"",
+    "text": "Ja viņš vēl nav gatavs, lai paliek tur, kur viņš ir. \"",
     "passes": [
       "draft",
-      "glossary",
-      "backtranslate"
+      "glossary"
     ],
     "missing_terms": [],
     "warnings": [],
-    "divergence": 0.2857142857142857
+    "divergence": 0.0,
+    "verify": {
+      "approved": true,
+      "stopped": "approved",
+      "rounds": [
+        {
+          "number": 1,
+          "text": "Ja viņš vēl nav gatavs, lai paliek tur, kur viņš ir. \"",
+          "mechanical": [],
+          "verdicts": [
+            {
+              "stage": "grammar",
+              "approved": true,
+              "parse_failed": false,
+              "discarded": 0,
+              "who": [],
+              "issues": []
+            },
+            {
+              "stage": "context",
+              "approved": true,
+              "parse_failed": false,
+              "discarded": 0,
+              "who": [
+                {
+                  "de": "er",
+                  "refers_to": "der Kaffee (the coffee), from the mother's question 'Ob der Kaffe fertig wär'",
+                  "lv": "viņš",
+                  "agrees": true
+                },
+                {
+                  "de": "er",
+                  "refers_to": "der Kaffee (the coffee), second occurrence",
+                  "lv": "viņš",
+                  "agrees": true
+                }
+              ],
+              "issues": []
+            }
+          ]
+        }
+      ],
+      "outstanding": [],
+      "warnings": []
+    }
   },
   {
     "anchor": "p0054:4-6",
     "source": "Zur Strafe für diese Neckerei musste er die kleine KaffeKanne tragen während wir die Körbchen mit dem frischen duftenden Gebäck hinterdrein trugen.",
-    "text": "Kā sodu par šo ķircināšanu viņam bija jānes mazais kafijas kanniņš, kamēr mēs nesām groziņus ar svaigiem, smaržīgiem konditorejas izstrādājumiem.",
+    "text": "Kā sodu par šo ķircināšanu viņam bija jānes mazā kafijas kanniņa, kamēr mēs nēsājām groziņus ar svaigu, smaržīgu cepumu.",
     "passes": [
       "draft",
       "glossary",
-      "revise",
-      "backtranslate"
+      "loop:round2"
     ],
     "missing_terms": [],
     "warnings": [],
-    "divergence": 0.5789473684210527
+    "divergence": 0.0,
+    "verify": {
+      "approved": true,
+      "stopped": "approved",
+      "rounds": [
+        {
+          "number": 1,
+          "text": "Kā sodu par šo ķircināšanu viņam bija jānes mazais kafijas kanniņa, kamēr mēs nēsājām groziņus ar svaigu, smaržīgu cepumu.",
+          "mechanical": [],
+          "verdicts": [
+            {
+              "stage": "grammar",
+              "approved": false,
+              "parse_failed": false,
+              "discarded": 0,
+              "who": [
+                {
+                  "de": "die kleine KaffeKanne",
+                  "refers_to": "",
+                  "lv": "mazais kafijas kanniņa",
+                  "agrees": true
+                }
+              ],
+              "issues": [
+                {
+                  "stage": "grammar",
+                  "severity": "blocking",
+                  "de": "die kleine KaffeKanne",
+                  "lv": "mazais kafijas kanniņa",
+                  "problem": "The adjective 'mazais' is masculine but the noun 'kanniņa' is feminine; it must agree as 'mazā kafijas kanniņa'."
+                }
+              ]
+            },
+            {
+              "stage": "context",
+              "approved": true,
+              "parse_failed": false,
+              "discarded": 0,
+              "who": [
+                {
+                  "de": "er",
+                  "refers_to": "the male person being teased, one of the two gentlemen/soldiers mentioned in context",
+                  "lv": "viņam",
+                  "agrees": true
+                },
+                {
+                  "de": "wir",
+                  "refers_to": "the narrator and others (first person plural)",
+                  "lv": "mēs",
+                  "agrees": true
+                }
+              ],
+              "issues": []
+            }
+          ]
+        },
+        {
+          "number": 2,
+          "text": "Kā sodu par šo ķircināšanu viņam bija jānes mazā kafijas kanniņa, kamēr mēs nēsājām groziņus ar svaigu, smaržīgu cepumu.",
+          "mechanical": [],
+          "verdicts": [
+            {
+              "stage": "grammar",
+              "approved": true,
+              "parse_failed": false,
+              "discarded": 0,
+              "who": [
+                {
+                  "de": "die kleine KaffeKanne",
+                  "refers_to": "",
+                  "lv": "mazā kafijas kanniņa",
+                  "agrees": true
+                },
+                {
+                  "de": "die Körbchen",
+                  "refers_to": "",
+                  "lv": "groziņus",
+                  "agrees": true
+                },
+                {
+                  "de": "dem frischen duftenden Gebäck",
+                  "refers_to": "",
+                  "lv": "svaigu, smaržīgu cepumu",
+                  "agrees": true
+                }
+              ],
+              "issues": []
+            },
+            {
+              "stage": "context",
+              "approved": true,
+              "parse_failed": false,
+              "discarded": 0,
+              "who": [
+                {
+                  "de": "er",
+                  "refers_to": "the boy being teased, the narrator's brother/companion",
+                  "lv": "viņam",
+                  "agrees": true
+                },
+                {
+                  "de": "wir",
+                  "refers_to": "the narrator and the others walking behind",
+                  "lv": "mēs",
+                  "agrees": true
+                }
+              ],
+              "issues": []
+            }
+          ]
+        }
+      ],
+      "outstanding": [],
+      "warnings": []
+    }
   },
   {
     "anchor": "p0054:7-11",
     "source": "Sonntags fuhren die beiden Herrn meistens schon frühe in die nächste Kreisstadt welche 20 Werst von uns lag. Wahrscheinlich hatten sie geschäftliches zu erledigen und Besuche zu machen. Doch am Nachmittag waren sie schon zeitig wieder zu hause.",
-    "text": "Svētdienās abi kungi parasti jau agri devās uz tuvāko apriņķa pilsētu, kas atradās divdesmit verstis no mums. Iespējams, viņiem bija jākārto darīšanas un jāveic apmeklējumi. Tomēr pēcpusdienā viņi jau laikus bija atpakaļ mājās.",
+    "text": "Svētdienās abi kungi parasti jau agri devās uz tuvāko apriņķa pilsētu, kas atradās divdesmit verstis no mums. Iespējams, viņiem bija jākārto darījumi un jāveic apmeklējumi. Tomēr pēcpusdienā viņi jau laikus bija atpakaļ mājās.",
     "passes": [
       "draft",
-      "glossary",
-      "backtranslate"
+      "glossary"
     ],
     "missing_terms": [],
     "warnings": [],
-    "divergence": 0.5882352941176471
+    "divergence": 0.0,
+    "verify": {
+      "approved": true,
+      "stopped": "approved",
+      "rounds": [
+        {
+          "number": 1,
+          "text": "Svētdienās abi kungi parasti jau agri devās uz tuvāko apriņķa pilsētu, kas atradās divdesmit verstis no mums. Iespējams, viņiem bija jākārto darījumi un jāveic apmeklējumi. Tomēr pēcpusdienā viņi jau laikus bija atpakaļ mājās.",
+          "mechanical": [],
+          "verdicts": [
+            {
+              "stage": "grammar",
+              "approved": true,
+              "parse_failed": false,
+              "discarded": 0,
+              "who": [
+                {
+                  "de": "Sonntags",
+                  "refers_to": "",
+                  "lv": "Svētdienās",
+                  "agrees": true
+                },
+                {
+                  "de": "die beiden Herrn",
+                  "refers_to": "",
+                  "lv": "abi kungi",
+                  "agrees": true
+                },
+                {
+                  "de": "20 Werst",
+                  "refers_to": "",
+                  "lv": "divdesmit verstis",
+                  "agrees": true
+                },
+                {
+                  "de": "Kreisstadt",
+                  "refers_to": "",
+                  "lv": "apriņķa pilsētu",
+                  "agrees": true
+                },
+                {
+                  "de": "am Nachmittag",
+                  "refers_to": "",
+                  "lv": "pēcpusdienā",
+                  "agrees": true
+                }
+              ],
+              "issues": []
+            },
+            {
+              "stage": "context",
+              "approved": true,
+              "parse_failed": false,
+              "discarded": 0,
+              "who": [
+                {
+                  "de": "die beiden Herrn",
+                  "refers_to": "the two gentlemen (the masters of the household)",
+                  "lv": "abi kungi",
+                  "agrees": true
+                },
+                {
+                  "de": "sie",
+                  "refers_to": "the two gentlemen",
+                  "lv": "viņiem",
+                  "agrees": true
+                },
+                {
+                  "de": "sie",
+                  "refers_to": "the two gentlemen",
+                  "lv": "viņi",
+                  "agrees": true
+                }
+              ],
+              "issues": []
+            }
+          ]
+        }
+      ],
+      "outstanding": [],
+      "warnings": []
+    }
   },
   {
     "anchor": "p0054:12-18",
     "source": "In der Zeit ihrer Abwesenheit wurden sie von dem WachtMeister vertreten. Das war ein gemütlicher älterer Mann der mir gerne manch spassige Geschichte aus seinem Solda ten leben erzählte. Fast die Hälfte der Soldaten hatten auch Urlaub den Sonntag über und die zerstreuten sich in die umliegenden Dörfer. —",
-    "text": "Viņu prombūtnes laikā viņus aizvietoja vahmistrs. Tas bija omulīgs vecāks vīrs, kas man labprāt stāstīja dažādus jocīgus atgadījumus no sava kareivja mūža. Gandrīz pusei kareivju arī bija atvaļinājums visu svētdienu, un tie izklīda apkārtējos ciemos. —",
+    "text": "Viņu prombūtnes laikā viņus aizvietoja vahmistrs. Tas bija omulīgs vecāks vīrs, kas man labprāt stāstīja dažādus jocīgus stāstus no sava kareivja mūža. Gandrīz pusei kareivju arī bija atvaļinājums visu svētdienu, un tie izklīda pa apkārtējiem ciemiem. —",
     "passes": [
       "draft",
-      "glossary",
-      "revise",
-      "backtranslate"
+      "glossary"
     ],
     "missing_terms": [],
     "warnings": [],
-    "divergence": 0.5
+    "divergence": 0.0,
+    "verify": {
+      "approved": true,
+      "stopped": "approved",
+      "rounds": [
+        {
+          "number": 1,
+          "text": "Viņu prombūtnes laikā viņus aizvietoja vahmistrs. Tas bija omulīgs vecāks vīrs, kas man labprāt stāstīja dažādus jocīgus stāstus no sava kareivja mūža. Gandrīz pusei kareivju arī bija atvaļinājums visu svētdienu, un tie izklīda pa apkārtējiem ciemiem. —",
+          "mechanical": [],
+          "verdicts": [
+            {
+              "stage": "grammar",
+              "approved": true,
+              "parse_failed": false,
+              "discarded": 0,
+              "who": [
+                {
+                  "de": "WachtMeister",
+                  "refers_to": "",
+                  "lv": "vahmistrs",
+                  "agrees": true
+                },
+                {
+                  "de": "die Hälfte der Soldaten",
+                  "refers_to": "",
+                  "lv": "pusei kareivju",
+                  "agrees": true
+                },
+                {
+                  "de": "Sonntag",
+                  "refers_to": "",
+                  "lv": "svētdienu",
+                  "agrees": true
+                }
+              ],
+              "issues": []
+            },
+            {
+              "stage": "context",
+              "approved": true,
+              "parse_failed": false,
+              "discarded": 0,
+              "who": [
+                {
+                  "de": "ihrer",
+                  "refers_to": "die beiden Herrn (the two gentlemen mentioned in the context)",
+                  "lv": "Viņu",
+                  "agrees": true
+                },
+                {
+                  "de": "sie",
+                  "refers_to": "die beiden Herrn (the two gentlemen)",
+                  "lv": "viņus",
+                  "agrees": true
+                },
+                {
+                  "de": "sie",
+                  "refers_to": "die beiden Herrn (the two gentlemen)",
+                  "lv": "viņus",
+                  "agrees": true
+                },
+                {
+                  "de": "mir",
+                  "refers_to": "the narrator (first-person)",
+                  "lv": "man",
+                  "agrees": true
+                },
+                {
+                  "de": "seines",
+                  "refers_to": "der WachtMeister (the older man)",
+                  "lv": "sava",
+                  "agrees": true
+                },
+                {
+                  "de": "die Soldaten",
+                  "refers_to": "the soldiers (group)",
+                  "lv": "kareivju",
+                  "agrees": true
+                },
+                {
+                  "de": "die",
+                  "refers_to": "die Soldaten (the soldiers)",
+                  "lv": "tie",
+                  "agrees": true
+                }
+              ],
+              "issues": []
+            }
+          ]
+        }
+      ],
+      "outstanding": [],
+      "warnings": []
+    }
   },
   {
     "anchor": "p0054:19-23",
     "source": "In unseren Leutezimmern wurde es am Sonnabend abend auch sehr still. Nach der Badstube gab es sofort das Abendessen. Ausser zwei Dejouranten gingen alsdann fast alle Knechte weg zu ihren Angehörigen in den Dörfern.",
-    "text": "Mūsu ļaužu istabās sestdienas vakarā arī kļuva ļoti klusu. Pēc pirts uzreiz bija vakariņas. Bez diviem dežurantiem tad gandrīz visi kalpi aizgāja pie saviem piederīgajiem ciemos.",
+    "text": "Mūsu ļaužu istabās arī sestdienas vakarā kļuva ļoti klusu. Pēc pirts uzreiz bija vakariņas. Bez diviem dežurantiem tad gandrīz visi kalpi aizgāja pie saviem piederīgajiem ciemos.",
     "passes": [
       "draft",
-      "glossary",
-      "backtranslate"
+      "glossary"
     ],
     "missing_terms": [],
     "warnings": [],
-    "divergence": 0.6060606060606061
+    "divergence": 0.0,
+    "verify": {
+      "approved": true,
+      "stopped": "approved",
+      "rounds": [
+        {
+          "number": 1,
+          "text": "Mūsu ļaužu istabās arī sestdienas vakarā kļuva ļoti klusu. Pēc pirts uzreiz bija vakariņas. Bez diviem dežurantiem tad gandrīz visi kalpi aizgāja pie saviem piederīgajiem ciemos.",
+          "mechanical": [],
+          "verdicts": [
+            {
+              "stage": "grammar",
+              "approved": true,
+              "parse_failed": false,
+              "discarded": 0,
+              "who": [
+                {
+                  "de": "Sonnabend",
+                  "refers_to": "",
+                  "lv": "sestdienas",
+                  "agrees": true
+                },
+                {
+                  "de": "zwei Dejouranten",
+                  "refers_to": "",
+                  "lv": "diviem dežurantiem",
+                  "agrees": true
+                }
+              ],
+              "issues": []
+            },
+            {
+              "stage": "context",
+              "approved": true,
+              "parse_failed": false,
+              "discarded": 0,
+              "who": [
+                {
+                  "de": "unseren",
+                  "refers_to": "the narrator and the household/estate people (possessive, first person plural)",
+                  "lv": "Mūsu",
+                  "agrees": true
+                },
+                {
+                  "de": "zwei Dejouranten",
+                  "refers_to": "two servants on duty",
+                  "lv": "diviem dežurantiem",
+                  "agrees": true
+                },
+                {
+                  "de": "alle Knechte",
+                  "refers_to": "all the farmhands/servants",
+                  "lv": "visi kalpi",
+                  "agrees": true
+                },
+                {
+                  "de": "ihren",
+                  "refers_to": "the Knechte (the farmhands)",
+                  "lv": "saviem",
+                  "agrees": true
+                }
+              ],
+              "issues": []
+            }
+          ]
+        }
+      ],
+      "outstanding": [],
+      "warnings": []
+    }
   },
   {
     "anchor": "p0054:24-26",
     "source": "Die Mägde konnten nicht weggehen. Wenigstens nicht alle, da sie doch melken mussten. Doch zeigten sie keine auffallende Trauer darüber.",
-    "text": "Kalpones nevarēja aiziet. Vismaz ne visas, jo viņām taču bija jāslauc govis. Tomēr viņas par to neizrādīja manāmu skumju.",
+    "text": "Kalpones nevarēja aiziet. Vismaz ne visas, jo viņām taču bija jāslauc govis. Tomēr viņas par to neizrādīja manāmas skumjas.",
     "passes": [
       "draft",
-      "glossary",
-      "backtranslate"
+      "glossary"
     ],
     "missing_terms": [],
     "warnings": [],
-    "divergence": 0.42105263157894735
+    "divergence": 0.0,
+    "verify": {
+      "approved": true,
+      "stopped": "approved",
+      "rounds": [
+        {
+          "number": 1,
+          "text": "Kalpones nevarēja aiziet. Vismaz ne visas, jo viņām taču bija jāslauc govis. Tomēr viņas par to neizrādīja manāmas skumjas.",
+          "mechanical": [],
+          "verdicts": [
+            {
+              "stage": "grammar",
+              "approved": true,
+              "parse_failed": false,
+              "discarded": 0,
+              "who": [],
+              "issues": []
+            },
+            {
+              "stage": "context",
+              "approved": true,
+              "parse_failed": false,
+              "discarded": 0,
+              "who": [
+                {
+                  "de": "Die Mägde",
+                  "refers_to": "the maidservants (female servants), subject of the paragraph",
+                  "lv": "Kalpones",
+                  "agrees": true
+                },
+                {
+                  "de": "sie (in 'da sie doch melken mussten')",
+                  "refers_to": "the maidservants",
+                  "lv": "viņām",
+                  "agrees": true
+                },
+                {
+                  "de": "sie (in 'zeigten sie keine auffallende Trauer')",
+                  "refers_to": "the maidservants",
+                  "lv": "viņas",
+                  "agrees": true
+                }
+              ],
+              "issues": []
+            }
+          ]
+        }
+      ],
+      "outstanding": [],
+      "warnings": []
+    }
   },
   {
     "anchor": "p0054:27-27",
@@ -98,12 +604,49 @@
     "text": "Darbdiena arī viņiem beidzās agri.",
     "passes": [
       "draft",
-      "glossary",
-      "backtranslate"
+      "glossary"
     ],
     "missing_terms": [],
     "warnings": [],
-    "divergence": 0.6666666666666667
+    "divergence": 0.0,
+    "verify": {
+      "approved": true,
+      "stopped": "approved",
+      "rounds": [
+        {
+          "number": 1,
+          "text": "Darbdiena arī viņiem beidzās agri.",
+          "mechanical": [],
+          "verdicts": [
+            {
+              "stage": "grammar",
+              "approved": true,
+              "parse_failed": false,
+              "discarded": 0,
+              "who": [],
+              "issues": []
+            },
+            {
+              "stage": "context",
+              "approved": true,
+              "parse_failed": false,
+              "discarded": 0,
+              "who": [
+                {
+                  "de": "sie",
+                  "refers_to": "die Mägde (the maids mentioned in the context)",
+                  "lv": "viņiem",
+                  "agrees": true
+                }
+              ],
+              "issues": []
+            }
+          ]
+        }
+      ],
+      "outstanding": [],
+      "warnings": []
+    }
   },
   {
     "anchor": "p0054:28-30",
@@ -111,12 +654,55 @@
     "text": "Viņas sēdēja tuvējā pļavā, dziedāja un ar krustdūrienu izšuva skaistus rakstus uz saviem dvieļiem vai krekla piedurknēm.",
     "passes": [
       "draft",
-      "glossary",
-      "backtranslate"
+      "glossary"
     ],
     "missing_terms": [],
     "warnings": [],
-    "divergence": 0.5
+    "divergence": 0.0,
+    "verify": {
+      "approved": true,
+      "stopped": "approved",
+      "rounds": [
+        {
+          "number": 1,
+          "text": "Viņas sēdēja tuvējā pļavā, dziedāja un ar krustdūrienu izšuva skaistus rakstus uz saviem dvieļiem vai krekla piedurknēm.",
+          "mechanical": [],
+          "verdicts": [
+            {
+              "stage": "grammar",
+              "approved": true,
+              "parse_failed": false,
+              "discarded": 0,
+              "who": [],
+              "issues": []
+            },
+            {
+              "stage": "context",
+              "approved": true,
+              "parse_failed": false,
+              "discarded": 0,
+              "who": [
+                {
+                  "de": "Sie",
+                  "refers_to": "the maids mentioned in the context (die Mägde)",
+                  "lv": "Viņas",
+                  "agrees": true
+                },
+                {
+                  "de": "ihre",
+                  "refers_to": "the maids (die Mägde)",
+                  "lv": "saviem",
+                  "agrees": true
+                }
+              ],
+              "issues": []
+            }
+          ]
+        }
+      ],
+      "outstanding": [],
+      "warnings": []
+    }
   },
   {
     "anchor": "p0054:31-34",
@@ -124,11 +710,127 @@
     "text": "Svētdienas rītā pēc kafijas mans tēvs vienmēr nolasīja sprediķi. Mamma un es bijām vienīgās, bet dievbijīgās klausītājas.",
     "passes": [
       "draft",
-      "glossary",
-      "backtranslate"
+      "glossary"
     ],
     "missing_terms": [],
     "warnings": [],
-    "divergence": 0.42105263157894735
+    "divergence": 0.0,
+    "verify": {
+      "approved": true,
+      "stopped": "approved",
+      "rounds": [
+        {
+          "number": 1,
+          "text": "Svētdienas rītā pēc kafijas mans tēvs vienmēr nolasīja sprediķi. Mamma un es bijām vienīgās, bet dievbijīgās klausītājas.",
+          "mechanical": [],
+          "verdicts": [
+            {
+              "stage": "grammar",
+              "approved": true,
+              "parse_failed": false,
+              "discarded": 0,
+              "who": [
+                {
+                  "de": "Sonntag morgen",
+                  "refers_to": "",
+                  "lv": "Svētdienas rītā",
+                  "agrees": true
+                },
+                {
+                  "de": "Kaffee",
+                  "refers_to": "",
+                  "lv": "kafijas",
+                  "agrees": true
+                },
+                {
+                  "de": "mein Vater",
+                  "refers_to": "",
+                  "lv": "mans tēvs",
+                  "agrees": true
+                },
+                {
+                  "de": "eine Predigt",
+                  "refers_to": "",
+                  "lv": "sprediķi",
+                  "agrees": true
+                },
+                {
+                  "de": "Mutti",
+                  "refers_to": "",
+                  "lv": "Mamma",
+                  "agrees": true
+                },
+                {
+                  "de": "ich",
+                  "refers_to": "",
+                  "lv": "es",
+                  "agrees": true
+                },
+                {
+                  "de": "die einzigen",
+                  "refers_to": "",
+                  "lv": "vienīgās",
+                  "agrees": true
+                },
+                {
+                  "de": "andächtigen",
+                  "refers_to": "",
+                  "lv": "dievbijīgās",
+                  "agrees": true
+                },
+                {
+                  "de": "Zuhörerinnen",
+                  "refers_to": "",
+                  "lv": "klausītājas",
+                  "agrees": true
+                }
+              ],
+              "issues": []
+            },
+            {
+              "stage": "context",
+              "approved": true,
+              "parse_failed": false,
+              "discarded": 0,
+              "who": [
+                {
+                  "de": "mein Vater",
+                  "refers_to": "the narrator's father",
+                  "lv": "mans tēvs",
+                  "agrees": true
+                },
+                {
+                  "de": "Mutti",
+                  "refers_to": "the narrator's mother",
+                  "lv": "Mamma",
+                  "agrees": true
+                },
+                {
+                  "de": "ich",
+                  "refers_to": "the narrator",
+                  "lv": "es",
+                  "agrees": true
+                },
+                {
+                  "de": "die einzigen",
+                  "refers_to": "Mutti and the narrator (the only listeners)",
+                  "lv": "vienīgās",
+                  "agrees": true
+                },
+                {
+                  "de": "andächtigen Zuhörerinnen",
+                  "refers_to": "Mutti and the narrator (devout female listeners)",
+                  "lv": "dievbijīgās klausītājas",
+                  "agrees": true
+                }
+              ],
+              "issues": []
+            }
+          ]
+        }
+      ],
+      "outstanding": [],
+      "warnings": []
+    }
   }
 ]

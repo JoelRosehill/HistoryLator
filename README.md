@@ -47,7 +47,7 @@ lines are ever sent.
 | 5 review | Working and tested |
 | ingest | Working and tested |
 | 7 compose | Working and tested |
-| 8 translate | Wired and tested; needs the models to run |
+| 8 translate | Runs live; three-stage judge loop, see docs/verify-loop.md |
 | evaluate | Working and tested |
 | 6 train | Not started; needs about thirty verified pages first |
 | fluency | Deferred by design, see below |
@@ -58,7 +58,7 @@ Every stage runs from the command line:
 make all                              # capture -> ... -> review
 make ingest FILE=review-p0054.json    # answers -> verified text + training data
 make compose                          # verified lines -> paragraphs
-make translate                        # German -> raw Latvian
+make translate                        # German -> raw Latvian, judged until it holds
 make evaluate                         # CER/WER, held-out pages only
 ```
 

@@ -254,8 +254,9 @@ def cmd_compose(args: argparse.Namespace) -> int:
 def cmd_translate(args: argparse.Namespace) -> int:
     import json as _json
 
-    from .backends import build_backends
-    from .translate import Segment, exemplars_from_verified, segment_text, translate_segment
+    from .backends import build_backends, build_context_judge
+    from .evalloop import run_loop
+    from .translate import segment_text, translate_segment
 
     reading = Path(args.input or DATA_DIR / "06_reading") / "reading.json"
     if not reading.exists():
@@ -267,40 +268,87 @@ def cmd_translate(args: argparse.Namespace) -> int:
     anchors = [p["anchor"] for p in data["paragraphs"]]
 
     cfg = project().get("translate", {})
+    verify_cfg = cfg.get("verify", {}) or {}
+    looping = bool(verify_cfg.get("enabled", False)) and not args.no_verify
+
     draft, check = build_backends(cfg)
+    context_judge = build_context_judge(cfg)
     segments = segment_text(paragraphs, int(cfg.get("context_paragraphs", 2)))
 
     out_dir = Path(args.output or DATA_DIR / "07_translation") / "lv_raw"
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    if looping and check is None:
+        print("translate.verify is enabled but no check model is configured; "
+              "the judges cannot run", file=sys.stderr)
+        return 1
+    if looping:
+        print(f"three-stage loop, up to {verify_cfg.get('max_rounds', 3)} rounds "
+              f"per segment")
+
     results, flagged = [], 0
     for segment, anchor in zip(segments, anchors):
-        result = translate_segment(segment, draft, check, cfg=cfg)
+        if looping:
+            loop = run_loop(segment, draft, check, context_judge, cfg=cfg)
+            result = loop.translation
+            if result is None or not loop.text:
+                result = result or translate_segment(segment, draft, None, cfg=cfg)
+            elif result.text != loop.text:
+                # A later round won. The round-one record travelled with the
+                # first draft, so its glossary and validation results describe
+                # text that is no longer being kept; recomputing them is the
+                # difference between a truthful report and a stale one.
+                from .config import glossary as _glossary
+                from .validate import validate_latvian as _validate
+
+                result.text = loop.text
+                result.passes.append(f"loop:round{len(loop.rounds)}")
+                result.missing_terms = _glossary().missing_terms(
+                    result.source, loop.text, cfg.get("target", "lv"))
+                result.validation = _validate(result.source, loop.text)
+        else:
+            loop = None
+            result = translate_segment(segment, draft, check, cfg=cfg)
 
         # An unreachable model server fails identically for every segment.
         # Reporting it once and stopping beats several hundred copies of the
         # same line, and nothing useful is produced by carrying on.
-        if any("cannot reach" in w for w in result.warnings):
-            print(f"{result.warnings[0]}", file=sys.stderr)
+        unreachable = list(result.warnings) + (list(loop.warnings) if loop else [])
+        if any("cannot reach" in w for w in unreachable):
+            print(f"{unreachable[0]}", file=sys.stderr)
             print("Start the model server, then re-run `make translate`.",
                   file=sys.stderr)
             return 1
 
-        results.append((anchor, result))
+        results.append((anchor, result, loop))
+        if loop is not None:
+            print(f"  {anchor}: {loop.summary()}")
+            for issue in loop.outstanding:
+                print(f"      ! {issue.line()[:110]}")
+            if loop.needs_human:
+                flagged += 1
+                continue
         if result.needs_review:
             flagged += 1
             print(f"    ? {anchor}: {'; '.join(result.warnings + result.missing_terms)[:90]}")
 
     lines = []
-    for anchor, result in results:
-        lines.append(f"### {anchor}\n\n> {result.source}\n\n{result.text}\n")
+    for anchor, result, loop in results:
+        header = f"### {anchor}"
+        if loop is not None and loop.needs_human:
+            header += f"  [{loop.stopped.replace('_', ' ')}]"
+        block = f"{header}\n\n> {result.source}\n\n{result.text}\n"
+        if loop is not None and loop.outstanding:
+            block += "\n" + "\n".join(f"- {i.line()}" for i in loop.outstanding) + "\n"
+        lines.append(block)
     (out_dir / "lv_raw.md").write_text("\n---\n\n".join(lines), encoding="utf-8")
     (out_dir / "lv_raw.json").write_text(
         _json.dumps([
             {"anchor": a, "source": r.source, "text": r.text, "passes": r.passes,
              "missing_terms": r.missing_terms, "warnings": r.warnings,
-             "divergence": r.divergence}
-            for a, r in results
+             "divergence": r.divergence,
+             "verify": _loop_record(loop)}
+            for a, r, loop in results
         ], indent=2, ensure_ascii=False),
         encoding="utf-8",
     )
@@ -309,6 +357,48 @@ def cmd_translate(args: argparse.Namespace) -> int:
     if flagged:
         print(f"{flagged} need review before the fluency pass.")
     return 0
+
+
+def _loop_record(loop) -> dict | None:
+    """The whole argument, so the human reviewer can see what was disputed.
+
+    A paragraph the loop approved and one it gave up on look identical in the
+    output text. The difference only exists here, so it is recorded in full
+    rather than summarised: which round produced the kept text, what each judge
+    said, and what was still outstanding when the loop stopped.
+    """
+    if loop is None:
+        return None
+    return {
+        "approved": loop.approved,
+        "stopped": loop.stopped,
+        "rounds": [
+            {
+                "number": rnd.number,
+                "text": rnd.text,
+                "mechanical": rnd.mechanical,
+                "verdicts": [
+                    {"stage": v.stage, "approved": v.approved,
+                     "parse_failed": v.parse_failed, "discarded": v.discarded,
+                     "who": v.who,
+                     "issues": [
+                         {"stage": i.stage, "severity": i.severity,
+                          "de": i.source_span, "lv": i.target_span,
+                          "problem": i.problem}
+                         for i in v.issues
+                     ]}
+                    for v in rnd.verdicts
+                ],
+            }
+            for rnd in loop.rounds
+        ],
+        "outstanding": [
+            {"stage": i.stage, "severity": i.severity, "de": i.source_span,
+             "lv": i.target_span, "problem": i.problem}
+            for i in loop.outstanding
+        ],
+        "warnings": loop.warnings,
+    }
 
 
 def cmd_evaluate(args: argparse.Namespace) -> int:
@@ -403,6 +493,8 @@ def main(argv: list[str] | None = None) -> int:
     p_tr = sub.add_parser("translate", help="stage 8: German -> raw Latvian")
     p_tr.add_argument("-i", "--input", help="default data/06_reading")
     p_tr.add_argument("-o", "--output", help="default data/07_translation")
+    p_tr.add_argument("--no-verify", action="store_true",
+                      help="skip the three-stage loop; draft only")
     p_tr.set_defaults(func=cmd_translate)
 
     p_ev = sub.add_parser("evaluate", help="CER/WER against held-out pages only")
