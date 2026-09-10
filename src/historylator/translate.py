@@ -237,6 +237,28 @@ def translate_segment(
     result.passes.append("draft")
 
     result.validation = validate_latvian(segment.source, result.text)
+
+    # One retry, because the common draft failures are transient rather than
+    # structural. Measured on page 54, flash echoed the German source verbatim
+    # on one segment of ten and translated the other nine correctly; the
+    # segment it failed on was the one whose German is itself malformed, where
+    # the writer broke a word across lines with no hyphen. A second attempt
+    # costs a fraction of a cent and usually lands.
+    if not result.validation.ok and cfg.get("retry_on_validation_failure", True):
+        try:
+            retry = strip_completion(
+                draft_backend.complete(prompt, stops=["\nDE:", "\n\n"], max_tokens=1024)
+            )
+        except Exception as exc:
+            retry = ""
+            result.warnings.append(f"retry failed: {type(exc).__name__}: {exc}")
+        if retry:
+            retry_validation = validate_latvian(segment.source, retry)
+            if retry_validation.ok:
+                result.text = retry
+                result.validation = retry_validation
+                result.passes.append("retry")
+
     if not result.validation.ok:
         result.warnings.extend(result.validation.warnings)
         return result  # a broken draft is not worth critiquing
@@ -266,9 +288,19 @@ def translate_segment(
         result.backtranslation = returned
         result.divergence = divergence(segment.source, returned)
         result.passes.append("backtranslate")
+        # Advisory, not a gate. Measured over ten verified-good translations of
+        # page 54, a faithful round trip diverged 29% to 67%: German simply
+        # picks different synonyms and compounds coming back. That range
+        # overlaps what a genuinely wrong translation scores, so no threshold
+        # separates them, and the old 25% gate fired on all ten. The checks
+        # that did catch real errors were the glossary (it caught the pro model
+        # translating an entirely different paragraph) and validation (it
+        # caught flash echoing the German source). Those are load-bearing;
+        # this number is context for a human.
         if result.divergence > threshold:
             result.warnings.append(
-                f"round trip diverged {result.divergence:.0%} (threshold {threshold:.0%})"
+                f"round trip diverged {result.divergence:.0%}; worth a look, "
+                "though a faithful round trip on this material runs 29-67%"
             )
     return result
 

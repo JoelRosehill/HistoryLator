@@ -82,19 +82,37 @@ class Validation:
         self.warnings.append(message)
 
 
+LABEL_RE = re.compile(r"^\s*(?:LV|DE|Latvian|German|Latviski|Translation|Tulkojums)\s*:\s*",
+                      re.IGNORECASE)
+
+
 def strip_completion(text: str, stops: list[str] | None = None) -> str:
-    """Cut a base model's completion at the first sign it has moved on.
+    """Cut a model's completion at the first sign it has moved on.
 
     A few-shot prompt teaches a pattern, and the model will happily produce the
     next example in that pattern once it has finished the one asked for. The
-    stop strings are the pattern's own labels, so the first occurrence of one
-    marks the end of the answer.
+    stop strings are the pattern's own labels, so an occurrence of one marks
+    the end of the answer.
+
+    The ordering here is load-bearing, and getting it wrong loses everything.
+    A model very often opens with the label it was primed with, so the raw text
+    begins "\nLV: ..." or just a blank line. Searching for stops first then
+    finds one at position zero and truncates to the empty string, discarding a
+    perfectly good translation with no error and no warning. So: strip
+    surrounding whitespace, remove a leading label, and only then look for a
+    stop, ignoring anything at the very start.
     """
     stops = stops or ["\nDE:", "\nLV:", "\nGerman:", "\nLatvian:", "\n\n"]
+    text = LABEL_RE.sub("", text.strip(), count=1)
+    if not text:
+        return ""
+
     cut = len(text)
     for stop in stops:
         position = text.find(stop)
-        if position != -1:
+        # Position zero would mean the answer is nothing but a label, which is
+        # a model failure rather than a boundary. Let validation catch it.
+        if position > 0:
             cut = min(cut, position)
     return text[:cut].strip()
 

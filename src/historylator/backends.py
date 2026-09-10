@@ -101,6 +101,15 @@ class ChatBackend:
             "api_key", "none"
         )
         self.key_env = cfg.get("api_key_env", "")
+        # Reasoning models spend the token budget thinking before they answer.
+        # Measured on DeepSeek flash: reasoning burned 2048 tokens and returned
+        # an empty answer, while the same call with thinking disabled produced
+        # the finished translation in 81. Translation with a glossary and
+        # few-shot exemplars does not need deliberation, so it is off unless a
+        # profile asks for it. Note that thinking mode also ignores
+        # temperature, so leaving it on quietly loses reproducibility too.
+        self.thinking = bool(cfg.get("thinking", False))
+        self.max_tokens = int(cfg.get("max_tokens", 4096))
 
     def chat(self, system: str, user: str, max_tokens: int) -> str:
         if self.key_env and self.api_key in ("", "none"):
@@ -111,7 +120,8 @@ class ChatBackend:
         payload = {
             "model": self.model,
             "temperature": self.temperature,
-            "max_tokens": max_tokens,
+            "max_tokens": max(max_tokens, self.max_tokens),
+            "thinking": {"type": "enabled" if self.thinking else "disabled"},
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},

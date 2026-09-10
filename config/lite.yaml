@@ -87,23 +87,35 @@ translate:
   target: lv
   context_paragraphs: 2
   passes: [draft, glossary, critique, revise, backtranslate]
-  backtranslation_divergence_threshold: 0.25
+  # Advisory only; see translate.py. A faithful round trip on this
+  # material measures 29-67%, so anything below ~0.8 is noise.
+  backtranslation_divergence_threshold: 0.80
+  retry_on_validation_failure: true
 
   draft:
     # Text only. Page images never leave the machine.
+    #
+    # Benchmarked on page 54 against deepseek-v4-pro, reasoning disabled:
+    # flash dropped zero protected terms, pro dropped five because it
+    # translated a context paragraph instead of the target one. Flash was also
+    # 2.4x faster. Flash it is.
     type: chat
-    model: deepseek-chat
+    model: deepseek-flash
     base_url: https://api.deepseek.com/v1
     api_key_env: DEEPSEEK_API_KEY
     temperature: 0.0
+    thinking: false
+    max_tokens: 4096
     vram_gb: 0
 
   check:
     type: chat
-    model: deepseek-chat
+    model: deepseek-flash
     base_url: https://api.deepseek.com/v1
     api_key_env: DEEPSEEK_API_KEY
     temperature: 0.0
+    thinking: false
+    max_tokens: 4096
     vram_gb: 0
 
 fluency:
