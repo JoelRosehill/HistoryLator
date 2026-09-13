@@ -73,6 +73,13 @@ the book is written in a different ink, set `restore.channel: auto` in
 because something else in frame is as textured as the page. Mask the background
 better, or add a manual box to `data/00_raw/crops.yaml`.
 
+**"no page edge was found" warning.** The page did not stand out from what is
+behind it, so nothing was straightened. This is what the matte black card is
+for. Without it, rotation and camera angle go uncorrected, and on a cluttered
+background the detector would otherwise warp the plate and your hand along with
+the page. Re-shoot on the card, or put that page's corners in
+`data/00_raw/crops.yaml`. See docs/image-correction.md.
+
 **"low ink contrast" warning.** Underexposed or lit too flatly. Re-shoot that
 page rather than trying to rescue it in software.
 

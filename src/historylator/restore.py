@@ -19,6 +19,7 @@ import cv2
 import numpy as np
 
 from .config import DATA_DIR, project
+from .correct import CorrectionReport
 
 log = logging.getLogger(__name__)
 
@@ -31,6 +32,8 @@ class RestoreReport:
     channel: str
     ruling_pixels_removed: int = 0
     skew_corrected_deg: float = 0.0
+    #: What the geometry layer did to the frame before any of this ran.
+    geometry: "CorrectionReport | None" = None
     #: How much the text slope changes between the top and bottom of the page.
     line_slope_spread_deg: float = 0.0
     page_box: tuple[int, int, int, int] | None = None
@@ -42,10 +45,16 @@ class RestoreReport:
 
     def summary(self) -> str:
         box = f"{self.crop_box}" if self.crop_box else "none"
+        geometry = ""
+        if self.geometry:
+            turn = (f"turned {self.geometry.quarter_turns * 90} deg "
+                    if self.geometry.quarter_turns else "")
+            geometry = f"{turn}keystone={self.geometry.keystone_deg:.1f} deg "
         return (
             f"{self.source.name}: page={self.page_source} channel={self.channel} "
             f"ruling={self.ruling_pixels_removed:,}px "
-            f"skew={self.skew_corrected_deg:+.2f} deg "
+            + geometry
+            + f"skew={self.skew_corrected_deg:+.2f} deg "
             f"line-slope-spread={self.line_slope_spread_deg:.1f} deg "
             f"shadow={self.shadow_trim} "
             f"crop={box} contrast={self.ink_contrast:.0f}"
@@ -486,14 +495,26 @@ def restore_page(path: Path, cfg: dict | None = None) -> tuple[np.ndarray, Resto
 
     report = RestoreReport(source=path, channel=cfg.get("channel", "red"))
 
-    # Everything downstream measures ink statistics, so the surrounding scene
-    # has to go first or it poisons the channel choice, skew and crop alike.
-    (px0, py0, px1, py1), how = locate_page(bgr, path.stem)
-    bgr = bgr[py0:py1, px0:px1]
-    report.page_box = (px0, py0, px1, py1)
-    report.page_source = how
-    if how.startswith("whole-frame"):
-        report.warnings.append(f"page not located ({how}); add a box to crops.yaml")
+    # Geometry first. Everything below measures ink statistics, and a frame
+    # that is rotated or shot from an angle poisons the channel choice, the
+    # skew estimate and the crop alike. See correct.py.
+    from .correct import correct as square_up
+
+    bgr, geometry = square_up(bgr, manual_crops().get(path.stem),
+                              cfg.get("geometry", {}))
+    report.geometry = geometry
+    report.page_source = geometry.page_found
+    report.warnings.extend(geometry.warnings)
+
+    if geometry.page_found == "whole-frame":
+        # The page could not be found as a shape. Fall back to the texture
+        # detector, which cannot fix an angle but can at least cut the plate
+        # and the tablecloth out of the frame.
+        (px0, py0, px1, py1), how = locate_page(bgr, "")
+        if not how.startswith("whole-frame"):
+            bgr = bgr[py0:py1, px0:px1]
+            report.page_box = (px0, py0, px1, py1)
+            report.page_source = f"texture ({how})"
 
     mode = cfg.get("channel", "red")
     gray = select_channel(bgr, mode)

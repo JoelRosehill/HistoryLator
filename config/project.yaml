@@ -23,6 +23,15 @@ capture:
   max_clipped_highlight_frac: 0.02
 
 restore:
+
+  # Geometry correction, before anything measures ink. See docs/line-tracing.md
+  # and correct.py. A page shot at an angle is a trapezoid, and no rotation
+  # fixes that; the page is found as a four-cornered shape and warped back to
+  # a rectangle. A per-page override in data/00_raw/crops.yaml always wins:
+  # four numbers for a box, eight for four corners, all as fractions.
+  geometry:
+    find_page: true
+    upright: true          # turn a page shot sideways or upside down
   # Validated on page 54: the red channel suppresses the ruling 52% better than
   # standard grayscale while preserving full ink contrast. See docs/restoration.md.
   channel: red                    # red | gray | auto
