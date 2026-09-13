@@ -401,6 +401,42 @@ def _loop_record(loop) -> dict | None:
     }
 
 
+def cmd_compare_vision(args: argparse.Namespace) -> int:
+    """Score the vision model currently being served against the hand."""
+    from .compare_vision import load_scoreboard, record, score_served_model, table
+
+    if args.list:
+        path = PROJECT_ROOT / "config" / "vision-models.yaml"
+        print(path.read_text(encoding="utf-8"))
+        return 0
+
+    if args.table:
+        print(table(load_scoreboard()))
+        return 0
+
+    cfg = (project().get("htr", {}) or {}).get("vlm", {}) or {}
+    try:
+        score = score_served_model(args.page, cfg, args.label)
+    except FileNotFoundError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    except (RuntimeError, OSError) as exc:
+        print(f"the vision model did not answer: {exc}", file=sys.stderr)
+        print("Start it first, for example:\n"
+              f"  vllm serve {cfg.get('model', '<model>')} --dtype float16 "
+              "--gpu-memory-utilization 0.85 --max-model-len 8192",
+              file=sys.stderr)
+        return 1
+
+    print(f"{score.model}: {score.cer:.1%} of characters wrong over "
+          f"{score.lines} lines in {score.seconds:.0f}s")
+    if score.modernized:
+        print(f"  modernized the writer's spelling of: {', '.join(score.modernized)}")
+    print()
+    print(table(record(score)))
+    return 0
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     """Stage 0 through 8, in a browser, on the machine the book lives on."""
     from .server import serve
@@ -511,6 +547,18 @@ def main(argv: list[str] | None = None) -> int:
                               "0.0.0.0 lets the rest of your network reach it")
     p_serve.add_argument("-p", "--port", default=8765)
     p_serve.set_defaults(func=cmd_serve)
+
+    p_cv = sub.add_parser("compare-vision",
+                          help="score the served vision model against the hand")
+    p_cv.add_argument("-p", "--page", default="p0054",
+                      help="a page with a hand transcription in groundtruth/")
+    p_cv.add_argument("--label", default="",
+                      help="name for the scoreboard; defaults to the configured model")
+    p_cv.add_argument("--table", action="store_true",
+                      help="print what has been measured so far and stop")
+    p_cv.add_argument("--list", action="store_true",
+                      help="print the models that exist and fit, and stop")
+    p_cv.set_defaults(func=cmd_compare_vision)
 
     p_ev = sub.add_parser("evaluate", help="CER/WER against held-out pages only")
     p_ev.add_argument("-o", "--output", help="default models/scores.json")

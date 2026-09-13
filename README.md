@@ -3,6 +3,32 @@
 Digitizing a handwritten Baltic German family memoir and translating it into
 Latvian, with fidelity to the writer rather than fluency as the goal.
 
+## Start here
+
+```
+./start
+```
+
+That is the whole thing. It sets itself up the first time, which takes about a
+minute, and from then on opens in a second. Your browser opens on
+`http://localhost:8765` and everything below can be done from there: making a
+book, adding photographs of its pages, scanning them, checking the German
+against the handwriting, and reading the Latvian beside it.
+
+Nothing you type in it is ever lost. Close the tab, close the browser, pull the
+plug: it is already saved. See docs/web-interface.md.
+
+Two things still happen at the command line, because both are long jobs that
+want a GPU rather than a browser tab:
+
+```
+make translate        # German -> raw Latvian, judged until it holds
+make compare-vision   # score a vision model against the hand
+```
+
+`make help` lists every stage individually, for when something needs re-running
+on its own.
+
 ## The problem this is built around
 
 The book is roughly 100-300 pages in one consistent Latin-script cursive hand,
@@ -52,16 +78,7 @@ lines are ever sent.
 | 6 train | Not started; needs about thirty verified pages first |
 | fluency | Deferred by design, see below |
 
-There is a web interface for the parts a person does by hand:
-
-```
-make serve                            # http://localhost:8765
-```
-
-It creates books, scans pages, shows progress, and gives you the German beside
-the Latvian to correct. Nothing typed is ever lost. See docs/web-interface.md.
-
-Every stage also runs from the command line:
+Every stage also runs on its own from the command line:
 
 ```
 make all                              # capture -> ... -> review

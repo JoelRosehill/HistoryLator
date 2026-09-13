@@ -65,8 +65,11 @@ htr:
     finetuned_model: models/hand_v1.mlmodel # produced by train.py
     vram_gb: 3
   vlm:
-    model: Qwen/Qwen3-VL-30B-A3B-Instruct-AWQ
-    vram_gb: 18
+    # Also not a real repository. This profile is for a card much larger
+    # than the one this project runs on, so it is left pointing at the
+    # largest thing that is known to exist and fit a 24 GB card.
+    model: OpenGVLab/InternVL3-14B-AWQ
+    vram_gb: 11
     base_url: http://localhost:8000/v1
   api:
     # Called ONLY on lines where kraken and vlm disagree.

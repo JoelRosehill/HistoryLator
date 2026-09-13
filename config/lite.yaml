@@ -73,9 +73,14 @@ htr:
     vram_gb: 3
 
   vlm:
-    model: Qwen/Qwen3-VL-8B-Instruct-AWQ
+    # Qwen publish no AWQ build of Qwen3-VL-8B. The name that was here,
+    # Qwen/Qwen3-VL-8B-Instruct-AWQ, is not a real repository; Hugging Face
+    # answers 401 for a repository that does not exist, so the mistake reads
+    # as a permissions problem. See config/vision-models.yaml for what does
+    # exist and `make compare-vision` for choosing between them.
+    model: cyankiwi/Qwen3-VL-8B-Instruct-AWQ-4bit
     base_url: http://localhost:8000/v1
-    vram_gb: 6
+    vram_gb: 7.5
     # REQUIRED on Turing. The RTX 2080 Ti has no bfloat16 (that needs compute
     # 8.0; Turing is 7.5). vLLM defaults to bf16 and crashes *after* loading
     # the weights, with an error that does not point at this line.

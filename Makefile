@@ -1,10 +1,15 @@
 PY ?= python3
 export PYTHONPATH := src
 
-.PHONY: help doctor all capture restore layout htr adjudicate review ingest \
-        compose translate evaluate serve test clean-derived
+.PHONY: start help doctor all capture restore layout htr adjudicate review ingest \
+        compose translate evaluate serve compare-vision test clean-derived
+
+# The only command most people need.
+start:
+	@./start
 
 help:
+	@echo "./start        set up if needed, then open the website. Start here."
 	@echo "make doctor    check this machine against the configured profile"
 	@echo "make all       capture -> restore -> layout -> htr -> adjudicate -> review"
 	@echo "make capture   stage 0: check photographs BEFORE you pack the book away"
@@ -17,7 +22,7 @@ help:
 	@echo "make compose   stage 7: verified lines -> paragraphs"
 	@echo "make translate stage 8: German -> raw Latvian"
 	@echo "make evaluate  CER/WER against held-out pages only"
-	@echo "make serve     open the web interface at http://localhost:8765"
+	@echo "make compare-vision  score the served vision model against the hand"
 	@echo "make test      run the test suite"
 	@echo "make clean-derived  delete every derived stage, keeping data/00_raw"
 
@@ -56,6 +61,9 @@ translate:
 
 evaluate:
 	$(PY) -m historylator.cli evaluate
+
+compare-vision:
+	$(PY) -m historylator.cli compare-vision $(ARGS)
 
 # HOST=0.0.0.0 makes it reachable from the rest of your network. There is no
 # password on it, so only do that on a network you trust.

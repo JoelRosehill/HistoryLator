@@ -1,4 +1,8 @@
-# Hardware profiles
+# Hardware
+
+**VRAM is the only number that decides which models can run. System RAM does
+not add to it.** See docs/vision-models.md for the budget on an 11 GB card and
+for which vision engines actually exist and fit.
 
 Run `make doctor` before a long run. It compares the configured profile against
 the machine and reports what will not fit, which is cheaper than discovering it

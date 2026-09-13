@@ -16,7 +16,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from historylator.hardware import Gpu, check, largest_model_gb  # noqa: E402
+from historylator.hardware import _model_sections, Gpu, check, largest_model_gb  # noqa: E402
 
 
 def load(name: str) -> dict:
@@ -59,8 +59,51 @@ def test_unknown_capability_assumes_capable() -> None:
 
 def test_peak_is_the_largest_model_not_the_sum() -> None:
     """Stages run one model at a time and release before the next loads."""
-    assert largest_model_gb(load("lite.yaml")) == 6.0
-    assert largest_model_gb(load("project.yaml")) == 18.0
+    lite = load("lite.yaml")
+    peak = largest_model_gb(lite)
+    total = sum(float(s.get("vram_gb", 0)) for s in _model_sections(lite))
+    assert peak < total, "the peak was computed as a sum of everything"
+    assert peak == max(float(s.get("vram_gb", 0)) for s in _model_sections(lite))
+
+
+def test_the_lite_vision_model_leaves_room_for_the_kv_cache() -> None:
+    """Weights are not the whole story. An 11 GB card also has to hold the
+    CUDA context, the activations and the cache, which is about 2.5 GB, so
+    weights past roughly 8.5 GB do not fit however close to 11 they look."""
+    vlm = (load("lite.yaml")["htr"]["vlm"])
+    assert float(vlm["vram_gb"]) <= 8.5, (
+        f"{vlm['model']} is {vlm['vram_gb']} GB, which leaves nothing to run in"
+    )
+
+
+def test_no_profile_names_a_model_that_does_not_exist() -> None:
+    """Two of these were real entries and neither repository exists.
+
+    Hugging Face answers 401 rather than 404 for a repository that is not
+    there, so that private repositories cannot be found by probing. A typo
+    therefore reads as a permissions problem, and the natural response is to
+    hunt for an access token that was never needed.
+    """
+    import yaml
+
+    catalogue = yaml.safe_load(
+        (ROOT / "config" / "vision-models.yaml").read_text(encoding="utf-8"))
+    phantom = set(catalogue["does_not_exist"])
+
+    for profile in ("lite.yaml", "project.yaml"):
+        named = (load(profile)["htr"]["vlm"])["model"]
+        assert named not in phantom, f"{profile} names {named}, which is not real"
+
+
+def test_the_catalogue_only_offers_models_that_fit() -> None:
+    import yaml
+
+    catalogue = yaml.safe_load(
+        (ROOT / "config" / "vision-models.yaml").read_text(encoding="utf-8"))
+    for entry in catalogue["fits_11gb"]:
+        assert entry["gb"] <= 8.9, f"{entry['model']} does not fit an 11 GB card"
+    for entry in catalogue["too_big_for_11gb"]:
+        assert entry["gb"] > 8.9 or "FP8" in entry["model"]
 
 
 # --- the profile matrix ----------------------------------------------------

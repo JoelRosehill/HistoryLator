@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# One command. Sets everything up if it is not already, then opens the website.
+#
+#     ./start
+#
+# Safe to run again any time: it only does the work that is still missing.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+PORT="${PORT:-8765}"
+HOST="${HOST:-127.0.0.1}"
+VENV=".venv"
+
+say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
+
+PYTHON="${PYTHON:-python3}"
+command -v "$PYTHON" >/dev/null || {
+  echo "Python 3 is not installed. Install it, then run ./start again." >&2
+  exit 1
+}
+
+if [ ! -d "$VENV" ]; then
+  say "Setting up for the first time. This takes a minute and happens once."
+  "$PYTHON" -m venv "$VENV"
+fi
+
+# shellcheck disable=SC1091
+source "$VENV/bin/activate"
+
+# Only reinstall when the dependency list has changed since the last run.
+STAMP="$VENV/.installed"
+if [ ! -f "$STAMP" ] || [ pyproject.toml -nt "$STAMP" ]; then
+  say "Installing what it needs"
+  pip install --quiet --upgrade pip
+  pip install --quiet -e .
+  touch "$STAMP"
+fi
+
+URL="http://localhost:$PORT"
+say "Opening $URL"
+# Give the server a moment to bind before the browser asks for the page.
+( sleep 2
+  for opener in xdg-open open; do
+    command -v "$opener" >/dev/null && "$opener" "$URL" >/dev/null 2>&1 && break
+  done ) &
+
+exec python -m historylator.cli serve --host "$HOST" --port "$PORT"
