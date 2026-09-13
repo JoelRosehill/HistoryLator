@@ -29,3 +29,6 @@ __pycache__/
 # One directory per book: photographs and the family's own corrections.
 # Irreplaceable and private. Back this up somewhere that is not git.
 projects/
+
+# Self-signed certificate made by ./start --phone
+config/certificate/

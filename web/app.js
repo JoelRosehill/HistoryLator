@@ -228,11 +228,14 @@ function crumbs(items) {
 function route() {
   Saver.flushNow();
   turnPage = null;
+  stopWall();
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   const main = $('#main');
   main.textContent = '';
   if (parts[0] === 'b' && parts[1] && parts[2] === 'p' && parts[3]) {
     viewEditor(parts[1], parts[3]);
+  } else if (parts[0] === 'b' && parts[1] && parts[2] === 'queue') {
+    viewQueue(parts[1]);
   } else if (parts[0] === 'b' && parts[1]) {
     viewPages(parts[1]);
   } else {
@@ -329,7 +332,9 @@ async function viewPages(slug) {
   const addBtn = el('button', { class: 'primary', text: 'Add photographs', onclick: () => file.click() });
   const scanBtn = el('button', { text: 'Scan every page' });
   const jobBox = el('div', { class: 'card', hidden: true });
-  actions.appendChild(el('div', { class: 'row' }, [addBtn, file, scanBtn]));
+  const liveBtn = el('button', { text: 'Watch it work',
+    onclick: () => { location.hash = `#/b/${slug}/queue`; } });
+  actions.appendChild(el('div', { class: 'row' }, [addBtn, file, scanBtn, liveBtn]));
   actions.appendChild(el('p', { class: 'muted', text: 'Scanning reads the handwriting. You can close this window while it runs.' }));
   main.insertBefore(jobBox, grid);
 
@@ -749,6 +754,203 @@ function compareView(slug, page, data) {
     requestAnimationFrame(() => grow(box));
   }
   return wrap;
+}
+
+
+// --- the live wall --------------------------------------------------------
+//
+// Every page that is being worked on, shown at once, with the picture painted
+// in as the lines are read. Eighteen at a time: past that the tiles are too
+// small to tell anything from, and the ones not shown are waiting their turn
+// with nothing to see. They take their places as the ones on screen finish.
+//
+// Tiles are kept and updated rather than rebuilt on every poll. Rebuilding
+// eighteen canvases twice a second is what turns a live view into a stuttering
+// one on the kind of laptop this has to run on.
+
+const Wall = { timer: null, tiles: new Map(), version: -1, overlays: new Map() };
+
+function stopWall() {
+  clearTimeout(Wall.timer);
+  Wall.timer = null;
+  Wall.tiles.clear();
+  Wall.overlays.clear();
+  Wall.version = -1;
+}
+
+async function viewQueue(slug) {
+  State.slug = slug;
+  crumbs([{ text: 'Your books', href: '#/' }, { text: State.title || slug, href: `#/b/${slug}` },
+          { text: 'Live' }]);
+  bookTitle(slug).then((title) => crumbs([
+    { text: 'Your books', href: '#/' }, { text: title, href: `#/b/${slug}` },
+    { text: 'Live' }]));
+
+  const main = $('#main');
+  main.appendChild(el('div', { class: 'row spread' }, [
+    el('h1', { text: 'What the machine is doing' }),
+    el('div', { class: 'row' }, [
+      el('button', { text: 'Scan everything not done', onclick: async () => {
+        try { await api(`/api/projects/${slug}/scan`, { method: 'POST', body: '{}' }); }
+        catch (err) { toast(err.message, true); }
+      } }),
+      el('button', { text: 'Pages →', onclick: () => { location.hash = `#/b/${slug}`; } }),
+    ]),
+  ]));
+
+  const legend = el('div', { class: 'legend' });
+  main.appendChild(legend);
+  const grid = el('div', { class: 'wall' });
+  main.appendChild(grid);
+  const idle = el('p', { class: 'empty', text: 'Nothing in the queue. Photograph a page, or press Scan.' });
+  main.appendChild(idle);
+
+  const tick = async () => {
+    let data;
+    try { data = await api(`/api/projects/${slug}/queue?limit=18`); }
+    catch (_) { Wall.timer = setTimeout(tick, 2000); return; }
+
+    idle.hidden = data.total > 0;
+    if (data.version !== Wall.version) {
+      Wall.version = data.version;
+      if (!legend.childElementCount) drawLegend(legend, data.layers);
+      paintWall(slug, grid, data);
+      showProgress(null);
+      $('#progress-strip').hidden = false;
+      const pct = data.total ? Math.round((data.done / data.total) * 100) : 0;
+      anim({ targets: '#progress-fill', width: `${pct}%`, duration: 400, easing: 'easeOutQuad' });
+      $('#progress-text').textContent =
+        `${data.working} being worked on · ${data.done} finished`
+        + (data.failed ? ` · ${data.failed} failed` : '')
+        + (data.waiting ? ` · ${data.waiting} waiting their turn` : '');
+    }
+    Wall.timer = setTimeout(tick, data.working ? 600 : 2500);
+  };
+  tick();
+}
+
+function drawLegend(node, layers) {
+  node.textContent = '';
+  layers.forEach((layer, i) => {
+    node.appendChild(el('span', { class: 'step' }, [
+      el('b', { text: String(i + 1) }), ' ', layer.label,
+    ]));
+  });
+  node.appendChild(el('span', { class: 'step key' }, [
+    el('i', { class: 'swatch read' }), ' lines already read',
+  ]));
+}
+
+function paintWall(slug, grid, data) {
+  const seen = new Set();
+  for (const row of data.showing) {
+    seen.add(row.page);
+    let tile = Wall.tiles.get(row.page);
+    if (!tile) {
+      tile = makeTile(slug, row);
+      Wall.tiles.set(row.page, tile);
+      grid.appendChild(tile.node);
+      // A new page arriving should be noticeable without being distracting.
+      anim({ targets: tile.node, opacity: [0, 1], scale: [0.92, 1],
+             duration: 320, easing: 'easeOutQuad' });
+    }
+    updateTile(slug, tile, row);
+  }
+
+  for (const [page, tile] of [...Wall.tiles]) {
+    if (seen.has(page)) continue;
+    Wall.tiles.delete(page);
+    Wall.overlays.delete(page);
+    const node = tile.node;
+    anim({ targets: node, opacity: 0, scale: 0.94, duration: 260,
+           easing: 'easeInQuad' }).finished.then(() => node.remove());
+    if (REDUCED) node.remove();
+  }
+}
+
+function makeTile(slug, row) {
+  const image = el('img', { alt: '', decoding: 'async', loading: 'lazy' });
+  const canvas = el('canvas', { class: 'overlay' });
+  const dots = el('div', { class: 'dots' });
+  const caption = el('p', { class: 'caption' });
+  const note = el('p', { class: 'note' });
+
+  const node = el('button', {
+    class: 'tile',
+    title: 'Open this page',
+    onclick: () => { location.hash = `#/b/${slug}/p/${row.page}`; },
+  }, [
+    el('div', { class: 'tile-top' }, [el('span', { class: 'name', text: pageLabel(row.page) }), dots]),
+    el('div', { class: 'shot' }, [image, canvas]),
+    caption, note,
+  ]);
+  return { node, image, canvas, dots, caption, note, frame: -1, src: '' };
+}
+
+function updateTile(slug, tile, row) {
+  const src = `/img/${slug}/${row.page}/thumb.jpg?v=${row.done_layers.length}`;
+  if (tile.src !== src) { tile.src = src; tile.image.src = src; }
+
+  tile.node.className = `tile ${row.layer}`;
+  tile.caption.textContent = row.layer === 'read' && row.lines
+    ? `${row.label} · ${row.lines_read} of ${row.lines} lines`
+    : row.label;
+  tile.note.textContent = row.error || (row.notes[0] || '');
+  tile.note.className = row.error ? 'note err' : 'note';
+
+  tile.dots.textContent = '';
+  for (const layer of ['clean', 'cut', 'read', 'settle']) {
+    const state = row.done_layers.includes(layer) ? 'done'
+      : row.layer === layer ? 'now' : 'todo';
+    tile.dots.appendChild(el('i', { class: `dot ${state}` }));
+  }
+
+  if (row.frame !== tile.frame) {
+    tile.frame = row.frame;
+    refreshOverlay(slug, tile, row.page);
+  }
+}
+
+/** The line boxes, painted in as they are read.
+ *
+ * Geometry rather than a picture with the boxes drawn on it: the browser can
+ * then colour a line the moment it is read without fetching an image again,
+ * which across eighteen tiles is the whole difference in cost. */
+async function refreshOverlay(slug, tile, page) {
+  let data;
+  try { data = await api(`/api/projects/${slug}/pages/${page}/overlay`); }
+  catch (_) { return; }
+  Wall.overlays.set(page, data);
+  drawOverlay(tile, data);
+}
+
+function drawOverlay(tile, data) {
+  const canvas = tile.canvas;
+  const box = tile.image.getBoundingClientRect();
+  const width = Math.max(Math.round(box.width) || tile.image.clientWidth || 150, 1);
+  const height = Math.max(Math.round(box.height) || tile.image.clientHeight || 200, 1);
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width; canvas.height = height;
+  }
+  const pen = canvas.getContext('2d');
+  pen.clearRect(0, 0, width, height);
+  if (!data.lines.length || !data.width || !data.height) return;
+
+  const sx = width / data.width, sy = height / data.height;
+  const read = new Set(data.read);
+  pen.lineWidth = 1;
+  data.lines.forEach((boxen, index) => {
+    const [x0, y0, x1, y1] = boxen;
+    const x = x0 * sx, y = y0 * sy, w = (x1 - x0) * sx, h = (y1 - y0) * sy;
+    if (read.has(index)) {
+      pen.fillStyle = 'rgba(26,122,68,.30)';
+      pen.fillRect(x, y, w, h);
+      pen.strokeStyle = 'rgba(26,122,68,.85)';
+    } else {
+      pen.strokeStyle = 'rgba(31,95,168,.55)';
+    }
+    pen.strokeRect(x + 0.5, y + 0.5, Math.max(w - 1, 1), Math.max(h - 1, 1));
+  });
 }
 
 // --- global keys ----------------------------------------------------------

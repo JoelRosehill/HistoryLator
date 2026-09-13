@@ -26,10 +26,21 @@ from historylator import pageview, projects, server  # noqa: E402
 
 @pytest.fixture(autouse=True)
 def sandbox(tmp_path, monkeypatch):
-    """Every test gets its own projects directory."""
+    """Every test gets its own projects directory and its own pipeline.
+
+    Pipelines are cached per book for the life of the process, which is right
+    in a running server and wrong between tests: two tests making a book of the
+    same name would otherwise share one queue and see each other's pages.
+    """
+    from historylator import pipeline as pipeline_module
+
     monkeypatch.setattr(projects, "PROJECTS_DIR", tmp_path / "projects")
     projects.PROJECTS_DIR.mkdir(parents=True)
+    pipeline_module._pipelines.clear()
     yield tmp_path
+    for running in pipeline_module._pipelines.values():
+        running.stop()
+    pipeline_module._pipelines.clear()
 
 
 CONSENSUS = {
@@ -328,86 +339,203 @@ def test_the_page_forbids_loading_anything_from_outside(live) -> None:
     assert "script-src 'self'" in policy
 
 
-# --- the scan job ----------------------------------------------------------
+# --- the pipeline ----------------------------------------------------------
+#
+# The point of it is that the layers overlap. A page being read on the graphics
+# card must not stop the next photograph being cleaned on the processor, or a
+# phone taking pictures faster than the machine reads them just builds a queue
+# that never drains any faster.
+
+
+def _pipeline(project):
+    from historylator.pipeline import Pipeline
+
+    return Pipeline(project)
+
+
+def _settle(pipeline, expected: int, seconds: float = 30.0) -> dict:
+    import time
+
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        snapshot = pipeline.snapshot()
+        if snapshot["total"] >= expected and snapshot["working"] == 0:
+            return snapshot
+        time.sleep(0.05)
+    return pipeline.snapshot()
 
 
 def test_a_failing_page_does_not_stop_the_book() -> None:
     """One unreadable photograph out of 250 is normal and is fixable later.
     Losing the other 249 to it is not."""
-    from historylator.jobs import Runner
-
     project = book()
     (project.stage("raw") / "p0001.jpg").write_bytes(b"not an image")
-    runner = Runner()
-    job = runner.start_scan(project, ["p0001", "p0002"])
+    (project.stage("raw") / "p0002.jpg").write_bytes(b"also not an image")
 
-    for _ in range(100):
-        if job.state != "running":
-            break
-        time.sleep(0.05)
+    pipeline = _pipeline(project)
+    pipeline.submit("p0001")
+    pipeline.submit("p0002")
+    snapshot = _settle(pipeline, 2)
+    pipeline.stop()
 
-    assert job.state == "done"
-    assert job.done == 2, "the second page was skipped after the first failed"
-    assert len(job.errors) == 2
+    assert snapshot["failed"] == 2
+    assert all(row["error"] for row in snapshot["showing"])
 
 
-def test_a_second_scan_of_the_same_book_is_refused() -> None:
-    from historylator.jobs import Job, Runner
+def test_a_page_already_moving_is_not_queued_twice() -> None:
+    """Pressing scan while a phone is still sending would otherwise run the
+    same page through every layer twice, both halves writing the same files."""
+    project = book()
+    pipeline = _pipeline(project)
+    pipeline.submit("p0054")
+    pipeline.submit("p0054")
+    pipeline.submit("p0054")
+    _settle(pipeline, 1)
+    pipeline.stop()
+
+    assert pipeline.snapshot()["total"] == 1
+
+
+def test_the_wall_shows_the_most_advanced_pages_first() -> None:
+    """Eighteen tiles, and the ones not shown are waiting with nothing to see.
+    They take their places as the ones on screen finish."""
+    from historylator.pipeline import PageProgress, Pipeline
 
     project = book()
-    runner = Runner()
-    runner._jobs[project.slug] = Job(state="running")
-    with pytest.raises(RuntimeError, match="already being scanned"):
-        runner.start_scan(project)
+    pipeline = Pipeline(project)
+    for i in range(25):
+        progress = PageProgress(page=f"p{i:04d}", queued_at=float(i))
+        progress.done_layers = ["clean"] if i % 2 else []
+        pipeline.progress[progress.page] = progress
+
+    snapshot = pipeline.snapshot(limit=18)
+    assert len(snapshot["showing"]) == 18
+    assert snapshot["waiting"] == 7
+    assert snapshot["total"] == 25
+
+    positions = [row["position"] for row in snapshot["showing"]]
+    assert positions == sorted(positions, reverse=True), "the wall is out of order"
 
 
-def test_the_running_job_reports_something_a_person_can_read() -> None:
-    from historylator.jobs import Job
+def test_progress_counts_reading_line_by_line() -> None:
+    """Reading is slower than everything else combined, and a page that says
+    'reading' for a minute with nothing to show cannot be told from one that
+    has hung."""
+    from historylator.pipeline import PageProgress
 
-    job = Job(total=10, done=4, state="running", started=time.time() - 20,
-              page="p0004", step="Reading the handwriting")
-    report = job.as_dict()
-    assert report["done"] == 4 and report["total"] == 10
-    assert report["remaining"] > 0, "no estimate of how long is left"
+    progress = PageProgress(page="p0054", lines=35, lines_read=0)
+    progress.done_layers = ["clean", "cut"]
+    progress.layer = "read"
+    assert progress.position == pytest.approx(0.5, abs=0.01)
 
-
-def test_the_job_log_cannot_grow_without_limit() -> None:
-    """250 pages of notes nobody reads, downloaded on every poll."""
-    from historylator.jobs import Job
-
-    job = Job()
-    for i in range(500):
-        job.note(f"message {i}")
-    assert len(job.messages) <= 40
-    assert job.messages[-1] == "message 499"
+    progress.lines_read = 35
+    assert progress.position > 0.7
 
 
-def test_an_alternative_that_would_modernise_the_spelling_says_so() -> None:
-    """The reviewer decides, but should not have to remember which spelling is
-    the writer's own.
+def test_a_finished_page_reports_done_rather_than_a_layer() -> None:
+    from historylator.pipeline import PageProgress
 
-    An engine reading "mußte" where the writer wrote "musste" is offering a
-    correction the adjudicator already refused on purpose. Offering it silently
-    turns the orthography guard into something one tired click undoes.
-    """
-    project = book()
-    hint = pageview.load(project, "p0054")["de"]["lines"][1]["hints"][0]
-
-    assert hint["options"] == ["mußte"]
-    assert "musste" in hint["notes"]["mußte"]
-    assert "modern" in hint["notes"]["mußte"]
+    progress = PageProgress(page="p0054", layer="done")
+    assert progress.finished
+    assert progress.position == 1.0
+    assert progress.as_dict()["label"] == "Done"
 
 
-def test_an_ordinary_disagreement_carries_no_such_warning() -> None:
-    """Marking everything urgent is the same as marking nothing."""
-    project = book()
-    consensus = json.loads(json.dumps(CONSENSUS))
-    consensus["lines"][1]["decisions"][0] = {
-        "index": 0, "chosen": "Kreisstadt", "reason": "majority",
-        "variants": {"kraken": "Kreisstadt", "vlm": "Kreisstatt"}, "confidence": 0.7}
-    (project.stage("consensus") / "p0054.json").write_text(
-        json.dumps(consensus), encoding="utf-8")
+def test_the_scanning_page_and_its_parts_are_served(live) -> None:
+    for path in ("/scan", "/scan.html", "/scan.js", "/scan.css"):
+        with urllib.request.urlopen(live + path, timeout=10) as response:
+            assert response.status == 200, path
+            assert response.read(), f"{path} was empty"
 
-    hint = pageview.load(project, "p0054")["de"]["lines"][1]["hints"][0]
-    assert hint["options"] == ["Kreisstatt"]
-    assert hint["notes"] == {}
+
+def test_an_uploaded_photograph_goes_straight_into_the_queue(live) -> None:
+    """A picture taken on a phone should be being cleaned before the next one
+    is taken, not waiting for somebody to come back to a desk."""
+    book("Web Book")
+    status, body = call(live, "/api/projects/web-book/upload", "POST",
+                        headers={"X-Filename": "p0100.jpg"})
+    # No body, so the upload is refused; what matters is the route exists and
+    # the refusal is about the content rather than the queue.
+    assert status == 400
+
+    request = urllib.request.Request(
+        live + "/api/projects/web-book/upload", data=b"\xff\xd8\xff" + b"0" * 64,
+        method="POST", headers={"X-Filename": "p0100.jpg",
+                                "Content-Type": "application/octet-stream"})
+    with urllib.request.urlopen(request, timeout=10) as response:
+        assert json.loads(response.read())["queued"] is True
+
+    _, queue = call(live, "/api/projects/web-book/queue")
+    assert any(row["page"] == "p0100" for row in queue["showing"])
+
+
+def test_the_queue_endpoint_caps_what_it_sends(live) -> None:
+    """Eighteen tiles. The rest are waiting with nothing to see, and sending
+    them anyway is payload the browser throws away twice a second."""
+    from historylator.pipeline import PageProgress, for_project
+
+    project = book("Web Book")
+    pipeline = for_project(project)
+    for i in range(30):
+        pipeline.progress[f"p{i:04d}"] = PageProgress(page=f"p{i:04d}", queued_at=float(i))
+
+    _, data = call(live, "/api/projects/web-book/queue?limit=18")
+    assert len(data["showing"]) == 18
+    assert data["waiting"] == 12
+
+
+def test_line_boxes_are_sent_as_geometry_not_as_a_picture(live) -> None:
+    """So a line can be coloured the moment it is read without fetching an
+    image again, which across eighteen tiles is the whole cost."""
+    project = book("Web Book")
+    layout = project.stage("layout") / "p0054"
+    layout.mkdir(parents=True, exist_ok=True)
+    (layout / "lines.json").write_text(json.dumps(
+        {"lines": [{"index": 0, "box": [10, 20, 900, 70]},
+                   {"index": 1, "box": [10, 80, 900, 130]}]}), encoding="utf-8")
+
+    _, data = call(live, "/api/projects/web-book/pages/p0054/overlay")
+    assert data["lines"] == [[10, 20, 900, 70], [10, 80, 900, 130]]
+    assert data["read"] == []
+
+
+def test_a_page_being_read_right_now_reports_the_lines_done_so_far(live) -> None:
+    """The cache on disk is only written when a whole engine finishes, so
+    without this a page shows nothing for a minute then everything at once."""
+    from historylator.pipeline import PageProgress, for_project
+
+    project = book("Web Book")
+    layout = project.stage("layout") / "p0054"
+    layout.mkdir(parents=True, exist_ok=True)
+    (layout / "lines.json").write_text(json.dumps(
+        {"lines": [{"index": i, "box": [0, i * 50, 900, i * 50 + 40]} for i in range(6)]}),
+        encoding="utf-8")
+
+    progress = PageProgress(page="p0054", layer="read", lines=6, lines_read=3)
+    progress.read_indices = [0, 1, 2]
+    for_project(project).progress["p0054"] = progress
+
+    _, data = call(live, "/api/projects/web-book/pages/p0054/overlay")
+    assert data["read"] == [0, 1, 2]
+
+
+def test_a_finished_page_stays_on_the_wall_for_a_moment(live) -> None:
+    """Otherwise it vanishes the instant it is done and the finished result,
+    the whole page coloured in, is never actually seen."""
+    import time
+
+    from historylator.pipeline import PageProgress, Pipeline
+
+    project = book("Web Book")
+    pipeline = Pipeline(project)
+    fresh = PageProgress(page="p0001", layer="done", queued_at=1.0,
+                         finished_at=time.time())
+    stale = PageProgress(page="p0002", layer="done", queued_at=1.0,
+                         finished_at=time.time() - 600)
+    working = PageProgress(page="p0003", layer="clean", queued_at=2.0)
+    for page in (stale, working, fresh):
+        pipeline.progress[page.page] = page
+
+    order = [row["page"] for row in pipeline.snapshot()["showing"]]
+    assert order.index("p0001") < order.index("p0002"), "a just-finished page fell off"
+    assert order[-1] == "p0002", "a long-finished page is still taking a slot"

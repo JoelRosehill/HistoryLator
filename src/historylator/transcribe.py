@@ -88,11 +88,17 @@ def transcribe_page(
     engine_names: list[str],
     cfg: dict,
     force: bool = False,
+    on_line=None,
 ) -> PageReadings:
     """Run each engine over one page's line crops, caching as it goes.
 
     A failing engine is recorded and skipped rather than raised: losing one
     engine costs the ensemble a vote, while raising costs the whole run.
+
+    `on_line(engine, index, total, text)` is called after every line, so a
+    watcher can colour the page in as it is read. This is the slowest stage by
+    a wide margin, and without it a page sits on the screen saying "reading"
+    for a minute with nothing to show for it.
     """
     page = manifest.parent.name
     result = PageReadings(page=page)
@@ -121,11 +127,13 @@ def transcribe_page(
 
         lines: dict[int, str] = {}
         try:
-            for index, crop in crops:
+            for position, (index, crop) in enumerate(crops, start=1):
                 reading = engine.read_line(crop)
                 if reading.error:
                     result.errors.append(f"{name} line {index}: {reading.error}")
                 lines[index] = reading.text
+                if on_line is not None:
+                    on_line(name, index, len(crops), reading.text)
         finally:
             # Release before the next engine loads. Two 18 GB models resident
             # at once is an allocation failure, not a slowdown.

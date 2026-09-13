@@ -1,0 +1,72 @@
+/* The phone screen. Dark, because a bright page against a dark interface is
+   easier to judge, and because a phone held over a book is usually indoors. */
+
+:root { color-scheme: dark; }
+
+body.scan {
+  margin: 0; height: 100dvh; display: grid;
+  grid-template-rows: auto 1fr auto;
+  background: #101215; color: #e9e7e3; overflow: hidden;
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-user-select: none; user-select: none;
+}
+
+.scan-bar {
+  display: flex; align-items: center; gap: 10px;
+  padding: max(10px, env(safe-area-inset-top)) 14px 10px;
+  background: #16181c; border-bottom: 1px solid #2a2f36;
+}
+.scan-bar select {
+  flex: 1; min-width: 0; font: inherit; padding: 8px 10px; border-radius: 8px;
+  background: #21262d; color: inherit; border: 1px solid #343941;
+}
+.next { font-weight: 700; white-space: nowrap; }
+.scan-bar .ghost {
+  color: #a2a09b; text-decoration: none; padding: 8px; border-radius: 8px;
+}
+
+.stage { position: relative; overflow: hidden; background: #000; }
+#view { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.guide { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.guide .frame { fill: none; stroke: rgba(255,255,255,.5); stroke-width: .5; }
+.guide .thirds line { stroke: rgba(255,255,255,.22); stroke-width: .3; }
+.guide .corners path {
+  fill: none; stroke: #ffb020; stroke-width: 1.4; stroke-linecap: round;
+}
+body.ready .guide .corners path { stroke: #4cc183; }
+
+.hint {
+  position: absolute; left: 12px; right: 12px; bottom: 10px; margin: 0;
+  text-align: center; font-size: 13px; color: #e9e7e3;
+  text-shadow: 0 1px 3px #000;
+}
+
+.controls {
+  display: grid; justify-items: center; gap: 8px;
+  padding: 12px 14px max(14px, env(safe-area-inset-bottom));
+  background: #16181c; border-top: 1px solid #2a2f36;
+}
+.shutter {
+  width: 74px; height: 74px; border-radius: 50%;
+  background: #fff; border: 5px solid #343941; cursor: pointer;
+}
+.shutter:active { transform: scale(.94); }
+.shutter:disabled { opacity: .4; }
+.status { margin: 0; font-size: 13px; color: #a2a09b; min-height: 1.3em; text-align: center; }
+.status.bad { color: #f0837c; }
+.status.good { color: #4cc183; }
+
+.recent { display: flex; gap: 6px; height: 46px; align-items: center; }
+.recent img {
+  height: 46px; width: 34px; object-fit: cover; border-radius: 4px;
+  border: 1px solid #343941;
+}
+.recent .count { font-size: 13px; color: #a2a09b; padding-left: 4px; }
+
+/* The whole screen flashes white for a moment, so it is obvious a photograph
+   was taken even with the shutter sound off. */
+.flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 9; }
+
+button { font: inherit; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

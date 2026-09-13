@@ -441,7 +441,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
     """Stage 0 through 8, in a browser, on the machine the book lives on."""
     from .server import serve
 
-    serve(host=args.host, port=int(args.port))
+    serve(host=args.host, port=int(args.port), https=bool(args.https))
     return 0
 
 
@@ -546,6 +546,10 @@ def main(argv: list[str] | None = None) -> int:
                          help="127.0.0.1 (default) keeps it on this machine; "
                               "0.0.0.0 lets the rest of your network reach it")
     p_serve.add_argument("-p", "--port", default=8765)
+    p_serve.add_argument("--https", action="store_true",
+                         help="serve over HTTPS with a self-signed certificate, "
+                              "which is what a phone needs before it will open "
+                              "its camera for the page")
     p_serve.set_defaults(func=cmd_serve)
 
     p_cv = sub.add_parser("compare-vision",

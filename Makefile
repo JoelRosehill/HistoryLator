@@ -1,15 +1,20 @@
 PY ?= python3
 export PYTHONPATH := src
 
-.PHONY: start help doctor all capture restore layout htr adjudicate review ingest \
+.PHONY: start phone help doctor all capture restore layout htr adjudicate review ingest \
         compose translate evaluate serve compare-vision test clean-derived
 
 # The only command most people need.
 start:
 	@./start
 
+# Same, but reachable from a phone so pages can be photographed straight in.
+phone:
+	@./start --phone
+
 help:
 	@echo "./start        set up if needed, then open the website. Start here."
+	@echo "./start --phone  also let phones on this network scan pages in"
 	@echo "make doctor    check this machine against the configured profile"
 	@echo "make all       capture -> restore -> layout -> htr -> adjudicate -> review"
 	@echo "make capture   stage 0: check photographs BEFORE you pack the book away"

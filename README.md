@@ -18,6 +18,18 @@ against the handwriting, and reading the Latvian beside it.
 Nothing you type in it is ever lost. Close the tab, close the browser, pull the
 plug: it is already saved. See docs/web-interface.md.
 
+To photograph pages with a phone:
+
+```
+./start --phone
+```
+
+Open the second address it prints on the phone and add `/scan`. Frame a page,
+press the button, and it is on the machine and already being cleaned before you
+take the next one. On the computer, **Watch it work** shows every page moving
+through the layers, painted in line by line as it is read.
+See docs/scanning.md and docs/live-view.md.
+
 Two things still happen at the command line, because both are long jobs that
 want a GPU rather than a browser tab:
 

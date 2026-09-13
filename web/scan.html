@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#16181c">
+<title>Scan pages</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/scan.css">
+</head>
+<body class="scan">
+
+<header class="scan-bar">
+  <select id="book" aria-label="Which book"></select>
+  <span id="next" class="next">page 1</span>
+  <a class="ghost" href="/">Leave</a>
+</header>
+
+<main class="stage">
+  <video id="view" playsinline muted autoplay></video>
+
+  <!-- The framing guide. Fill it with the page, edge to edge. -->
+  <svg id="guide" class="guide" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true">
+    <rect class="frame" x="4" y="4" width="92" height="132" rx="2"/>
+    <g class="thirds">
+      <line x1="34.7" y1="4" x2="34.7" y2="136"/>
+      <line x1="65.3" y1="4" x2="65.3" y2="136"/>
+      <line x1="4" y1="48" x2="96" y2="48"/>
+      <line x1="4" y1="92" x2="96" y2="92"/>
+    </g>
+    <g class="corners">
+      <path d="M4 18 L4 4 L18 4"/><path d="M82 4 L96 4 L96 18"/>
+      <path d="M96 122 L96 136 L82 136"/><path d="M18 136 L4 136 L4 122"/>
+    </g>
+  </svg>
+
+  <p id="hint" class="hint">Fill the frame with one page. Keep the phone level.</p>
+  <canvas id="scratch" hidden></canvas>
+</main>
+
+<footer class="controls">
+  <div id="recent" class="recent" aria-live="polite"></div>
+  <button id="shoot" class="shutter" type="button" aria-label="Capture this page"></button>
+  <p id="status" class="status" role="status" aria-live="polite">Starting the camera…</p>
+</footer>
+
+<!-- When the browser will not give a page the camera, which is what happens
+     over plain HTTP, this opens the phone's own camera app instead. -->
+<input id="fallback" type="file" accept="image/*" capture="environment" hidden>
+
+<script src="/scan.js"></script>
+</body>
+</html>
