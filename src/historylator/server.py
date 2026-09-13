@@ -82,12 +82,20 @@ def _thumbnail(project: projects.Project, page: str, width: int = 240) -> bytes 
 
 
 def _line_crop(project: projects.Project, page: str, index: int) -> bytes | None:
-    """One line of handwriting, cut from the restored page.
+    """One line of handwriting, exactly as the recognition engines saw it.
 
-    Cut on demand rather than stored. A page is 35 lines; writing 8,750 small
-    files for a 250-page book to save a few milliseconds each is a bad trade
-    against a directory nobody can navigate.
+    Read from the file the layout stage wrote rather than cut again here. The
+    crop is not a rectangle: it follows the writing and is bounded halfway to
+    the lines either side, so cutting a box from the page would show the
+    reviewer something different from what was actually read, and the two would
+    disagree about which words are even on the line.
     """
+    written = project.stage("layout") / page / f"line_{index:03d}.png"
+    if written.exists():
+        return written.read_bytes()
+
+    # Nothing written yet. Fall back to the manifest's bounding box so a
+    # part-scanned page still shows something.
     import cv2
 
     manifest = project.stage("layout") / page / "lines.json"
@@ -107,8 +115,7 @@ def _line_crop(project: projects.Project, page: str, index: int) -> bytes | None
         return None
 
     x0, y0, x1, y1 = (int(v) for v in box)
-    pad = 4
-    crop = image[max(y0 - pad, 0):y1 + pad, max(x0 - pad, 0):x1 + pad]
+    crop = image[max(y0, 0):y1, max(x0, 0):x1]
     if crop.size == 0:
         return None
     ok, buf = cv2.imencode(".png", crop)

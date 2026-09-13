@@ -72,6 +72,7 @@ make evaluate                         # CER/WER, held-out pages only
 ```
 
 Page 54 is the only page photographed so far and is the fixture for all of it.
+How its lines are found and cut out is documented in docs/line-tracing.md.
 Nothing has been transcribed by a real model yet: `groundtruth/p0054.txt` is a
 first pass I read by eye, and the Latvian in `data/07_translation/lv_raw/` is
 likewise mine. Both are labelled as such.

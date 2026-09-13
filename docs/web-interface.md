@@ -58,6 +58,11 @@ What is layered on top is the part a plain text box cannot do.
 travels between a page image somewhere else on screen and the text being
 corrected. This is the layout every serious transcription tool converged on.
 
+It shows the file the recognition engines read, not a box cut from the page, so
+the picture and the text under it cannot disagree about which words are even on
+the line. Those crops follow the writing rather than assuming it is level; see
+docs/line-tracing.md for why that was necessary and what it measured.
+
 **Disagreements become one-click alternatives.** Adjudication already recorded,
 for every word, what each engine read and why one won. Those words get an
 orange chip: `mußte instead of musste`, hovering shows which engine said which.

@@ -101,20 +101,76 @@ def test_page54_line_count_matches_hand_transcription() -> None:
 @pytest.mark.skipif(not RESTORED.exists(), reason="restored page 54 not present")
 def test_page54_lines_are_consistent_and_unflagged() -> None:
     _, report = layout.layout_page(RESTORED)
-    heights = [ln.height for ln in report.lines]
-    median = float(np.median(heights))
+    rows = np.array([ln.writing_row for ln in report.lines])
+    steps = np.diff(rows)
+    median = float(np.median(steps))
 
-    assert 40 <= median <= 70, f"median line height {median} is implausible"
-    assert max(heights) < median * 1.7, "a line is tall enough to be two merged"
+    assert 40 <= median <= 70, f"median line spacing {median} is implausible"
+    # One double step, at the paragraph break before "Sonntags fuhren". A
+    # missed line would look the same in the spacing and different in the gap,
+    # which is what the segmenter checks and why it stays silent here.
+    wide = [s for s in steps if s > median * 1.8]
+    assert len(wide) <= 2, f"too many double steps to be paragraph breaks: {wide}"
     assert report.warnings == [], f"segmentation flagged problems: {report.warnings}"
 
 
 @pytest.mark.skipif(not RESTORED.exists(), reason="restored page 54 not present")
-def test_page54_lines_are_ordered_and_disjoint() -> None:
-    _, report = layout.layout_page(RESTORED)
+def test_page54_lines_are_ordered_and_do_not_share_ink() -> None:
+    """Bounding boxes now overlap on purpose, and that is not the invariant.
+
+    A crop follows the writing and is bounded halfway to the lines either side,
+    so where one line sits high and the next sits low their axis-aligned boxes
+    interleave while the crops themselves do not share a pixel. The thing that
+    must hold is that the boundary between two lines is one curve: line N stops
+    exactly where line N+1 starts, at every column.
+    """
+    page, report = layout.layout_page(RESTORED)
+    width = page.shape[1]
+
+    ink = layout._ink_mask(page)
+    rows = np.arange(page.shape[0]).reshape(-1, 1)
+
     for previous, current in zip(report.lines, report.lines[1:]):
-        assert current.box[1] >= previous.box[1], "lines out of reading order"
-        assert current.box[1] >= previous.box[3] - 5, "lines overlap vertically"
+        assert current.writing_row > previous.writing_row, "lines out of reading order"
+
+        _, lower = previous.curves(width)
+        upper, _ = current.curves(width)
+
+        # The two share one boundary exactly: line N stops where line N+1
+        # starts. Anything else means a stroke is either read twice or read by
+        # nothing at all. An earlier version capped how far a crop could reach
+        # and dropped 312 pixels of ink into the strip at a paragraph break.
+        assert np.allclose(lower, upper, atol=1.0), (
+            f"lines {previous.index} and {current.index} do not share a boundary"
+        )
+        between = (rows > lower.reshape(1, -1) + 1) & (rows < upper.reshape(1, -1) - 1)
+        assert (ink & between).sum() == 0, (
+            f"ink was dropped between lines {previous.index} and {current.index}"
+        )
+
+
+@pytest.mark.skipif(not RESTORED.exists(), reason="restored page 54 not present")
+def test_page54_crops_follow_the_writing_rather_than_a_straight_line() -> None:
+    """The fault this replaced: a straight cut caught two lines at once.
+
+    Page 54's writing slopes by different amounts at the top and the bottom, so
+    a horizontal boundary that starts in the gap above one line ends inside the
+    next. Restoration takes out the part that varies down the page; the rest is
+    each line wandering on its own, which is what these curves absorb.
+    """
+    page, report = layout.layout_page(RESTORED)
+    width = page.shape[1]
+
+    wander = []
+    for line in report.lines:
+        top, _ = line.curves(width)
+        inside = top[line.box[0]:line.box[2]]
+        if inside.size:
+            wander.append(float(inside.max() - inside.min()))
+
+    assert max(wander) > 10, (
+        "no boundary bends at all; the curves are not being fitted"
+    )
 
 
 @pytest.mark.skipif(not RESTORED.exists(), reason="restored page 54 not present")
@@ -126,8 +182,165 @@ def test_header_is_masked_away() -> None:
 
 
 def test_suspicious_layouts_are_flagged() -> None:
-    tall = [layout.Line(i, (0, i * 50, 800, i * 50 + 50)) for i in range(6)]
-    tall.append(layout.Line(6, (0, 300, 800, 460)))  # 160px against a 50px median
-    assert any("merged" in w for w in layout.flag_suspicious(tall))
+    """Judged on the spacing between writing rows, not the height of the crops.
+
+    A crop reaches from the gap above a line to the gap below it, so its height
+    says as much about the neighbours' descenders as about this line. Judging
+    merges by it flagged every real page.
+    """
+    even = [layout.Line(i, (0, i * 50, 800, i * 50 + 44), writing_row=i * 50 + 30)
+            for i in range(7)]
+    assert layout.flag_suspicious(even) == []
+
+    missed = list(even)
+    missed[5] = layout.Line(5, (0, 250, 800, 400), writing_row=380)   # 100px step
+    missed[6] = layout.Line(6, (0, 400, 800, 444), writing_row=430)
+    assert any("missed" in w for w in layout.flag_suspicious(missed))
+
+    # The same step with nothing in the gap is a paragraph break, and flagging
+    # it would teach the operator to ignore the warning. Page 54 has one.
+    blank = np.full((500, 800), 245, np.uint8)
+    for line in missed:
+        blank[int(line.writing_row) - 10:int(line.writing_row) + 4, 40:760] = 40
+    assert layout.flag_suspicious(missed, blank) == []
+
+    writing_in_the_gap = blank.copy()
+    writing_in_the_gap[318:332, 40:760] = 40
+    assert any("missed" in w for w in layout.flag_suspicious(missed, writing_in_the_gap))
+
+    halved = list(even)
+    halved[3] = layout.Line(3, (0, 130, 800, 174), writing_row=140)   # 10px step
+    assert any("split" in w for w in layout.flag_suspicious(halved))
 
     assert "failed" in " ".join(layout.flag_suspicious([layout.Line(0, (0, 0, 10, 10))]))
+
+
+# --- flattening the page ---------------------------------------------------
+#
+# The fault these cover cost a whole review pass. Crops of page 54 held two
+# lines at once: complete text at the left margin and the next line's text at
+# the right. It was not skew. Measured over the whole page the best rotation is
+# 0.00 degrees, so deskew had nothing left to correct; measured in horizontal
+# zones the writing runs from +3.3 degrees near the top to -1.7 at the bottom.
+# No single angle fixes a slope that changes down the page.
+
+
+def _ruled_page(slope_top: float, slope_bottom: float, height: int = 900,
+                width: int = 1200) -> np.ndarray:
+    """A page of level 'writing' whose slope changes from top to bottom."""
+    page = np.full((height, width), 245, np.uint8)
+    for i, y in enumerate(range(60, height - 60, 50)):
+        share = y / height
+        slope = slope_top + (slope_bottom - slope_top) * share
+        for x in range(100, width - 100):
+            row = int(round(y + slope * (x - width / 2)))
+            if 0 <= row < height - 14:
+                page[row:row + 14, x] = 40
+    return page
+
+
+def test_a_page_whose_slope_changes_is_measured_zone_by_zone() -> None:
+    from historylator.restore import slope_field
+
+    page = _ruled_page(np.tan(np.radians(3.0)), np.tan(np.radians(-1.5)))
+    field = slope_field(page)
+
+    # The field is the correction to apply, so its sign is opposite the page's.
+    top = np.degrees(np.arctan(field[100]))
+    bottom = np.degrees(np.arctan(field[-100]))
+    assert top < -1.0, f"the top of the page measured {top:+.2f} deg, expected about -3"
+    assert bottom > 0.3, f"the bottom measured {bottom:+.2f} deg, expected about +1.5"
+    assert top < bottom, "the correction does not change down the page at all"
+
+
+def test_flattening_makes_the_lines_level() -> None:
+    from historylator.restore import flatten_lines
+
+    page = _ruled_page(np.tan(np.radians(3.0)), np.tan(np.radians(-1.5)))
+    flat, spread = flatten_lines(page)
+
+    assert spread > 2.0, "the change in slope down the page was not noticed"
+
+    def wander(image):
+        ink = layout._ink_mask(image)
+        worst = 0.0
+        bands, _ = layout.find_bands(image)
+        for y0, y1 in bands:
+            rows, columns = np.nonzero(ink[y0:y1])
+            if rows.size < 200:
+                continue
+            edges = np.linspace(columns.min(), columns.max(), 9)
+            centres = [rows[(columns >= edges[i]) & (columns < edges[i + 1])].mean()
+                       for i in range(8)
+                       if ((columns >= edges[i]) & (columns < edges[i + 1])).sum() > 20]
+            if len(centres) >= 6:
+                worst = max(worst, max(centres) - min(centres))
+        return worst
+
+    assert wander(flat) < wander(page) / 2, "flattening did not straighten the lines"
+
+
+def test_an_already_level_page_is_not_resampled() -> None:
+    """Resampling costs a little sharpness, so it is not done for nothing."""
+    from historylator.restore import flatten_lines
+
+    page = _ruled_page(0.0, 0.0)
+    flat, spread = flatten_lines(page)
+    assert spread == 0.0
+    assert flat is page
+
+
+def test_the_slope_estimator_is_not_fooled_by_its_own_padding() -> None:
+    """The bug that made every zone of page 54 report the edge of the range.
+
+    Shearing an image grows it, and the new rows are empty. Scoring the whole
+    result rewards the most extreme slope on offer for padding the picture with
+    blanks, so the estimate pins to whatever limit it is given.
+    """
+    from historylator.restore import text_slope
+
+    page = _ruled_page(0.0, 0.0)
+    ink = (page < 128).astype(np.float32)
+    assert abs(np.degrees(np.arctan(text_slope(ink, limit=0.05)))) < 0.4
+    assert abs(np.degrees(np.arctan(text_slope(ink, limit=0.20)))) < 0.4, (
+        "the estimate followed the search limit instead of the picture"
+    )
+
+
+def test_the_writing_curve_follows_the_letters_not_their_middle() -> None:
+    """A stretch of tall letters would drag the centre of the ink upwards and
+    report the line as climbing when it is not."""
+    page = np.full((300, 800), 245, np.uint8)
+    page[150:164, 50:750] = 40           # the writing itself, level
+    page[110:150, 400:500] = 40          # a run of ascenders in the middle
+
+    curve = layout.writing_curve(page, 100, 200)
+    assert curve.max() - curve.min() < 6, (
+        f"the curve moved {curve.max() - curve.min():.0f}px where the writing did not"
+    )
+    assert 150 <= curve.mean() <= 168
+
+
+def test_a_crop_keeps_its_own_tall_letters() -> None:
+    """A fixed reach clipped the tops off words like 'Zur Strafe'.
+
+    Half a line pitch either side of the writing is the same size for a line of
+    capitals and a line of descenders, so whichever it is sized for, it cuts
+    the other. Bounding each line halfway to its neighbours sizes itself.
+    """
+    page = _ruled_page(0.0, 0.0)
+    # Ascenders reaching up from the line at y=310, touching it so they belong
+    # to it rather than forming a line of their own.
+    page[288:324, 400:520] = 40
+    ascender_ink = int((page[288:310, 400:520] < 128).sum())
+
+    lines = layout.segment_projection(page)
+    owner = min(lines, key=lambda ln: abs(ln.writing_row - 317))
+    crop = owner.crop(page)
+
+    kept = int((crop < 128).sum())
+    plain = int((page[310:324, 100:1100] < 128).sum())
+    assert kept >= plain + ascender_ink * 0.85, (
+        f"the crop kept {kept} ink pixels; the line plus its ascenders is "
+        f"{plain + ascender_ink}, so the tall letters were cut off"
+    )

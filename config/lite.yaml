@@ -42,6 +42,12 @@ restore:
   ruling_min_run_px: 90
   illumination_sigma: 75
   deskew: true
+  # Deskew turns the whole page; this turns each line. They fix different
+  # faults. On page 54 the page rotation is already optimal at zero while the
+  # writing still swings from +3.0 deg at the top to -1.7 deg at the bottom,
+  # which is what made straight line boxes catch two lines at once.
+  flatten_lines: true
+  flatten_zones: 9
   binarize: false
 
 layout:

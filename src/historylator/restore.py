@@ -31,6 +31,8 @@ class RestoreReport:
     channel: str
     ruling_pixels_removed: int = 0
     skew_corrected_deg: float = 0.0
+    #: How much the text slope changes between the top and bottom of the page.
+    line_slope_spread_deg: float = 0.0
     page_box: tuple[int, int, int, int] | None = None
     page_source: str = ""
     shadow_trim: tuple[int, int] | None = None
@@ -44,6 +46,7 @@ class RestoreReport:
             f"{self.source.name}: page={self.page_source} channel={self.channel} "
             f"ruling={self.ruling_pixels_removed:,}px "
             f"skew={self.skew_corrected_deg:+.2f} deg "
+            f"line-slope-spread={self.line_slope_spread_deg:.1f} deg "
             f"shadow={self.shadow_trim} "
             f"crop={box} contrast={self.ink_contrast:.0f}"
         )
@@ -286,6 +289,123 @@ def estimate_skew(gray: np.ndarray, max_deg: float = 8.0) -> float:
     return float(max(finer, key=score))
 
 
+def _sheared_profile(mask: np.ndarray, slope: float, margin: int) -> np.ndarray:
+    """Ink summed along lines of the given slope, over a fixed valid window.
+
+    The window matters more than the shear. Shearing an image grows it, and the
+    new rows are empty; scoring the whole result then rewards the most extreme
+    slope on offer for padding the picture with blanks. Measured that way,
+    every zone of page 54 returned the edge of the search range. Counting only
+    the rows every column can reach removes the bias, and the same estimator
+    then recovers a known synthetic shear to within a hundredth of a degree.
+    """
+    height, width = mask.shape
+    pad = margin + 1
+    matrix = np.float32([[1, 0, 0], [slope, 1, pad]])
+    # A fixed output height, tall enough for the steepest candidate, and no
+    # trimming. Every candidate is then scored on the same number of rows over
+    # the same total ink, so the only thing the score can reflect is how
+    # tightly the shear gathers that ink into lines.
+    #
+    # Both alternatives are biased. Sizing the output to each slope pads the
+    # steep ones with empty rows and rewards them for it: measured that way,
+    # every zone of page 54 returned whatever limit the search was given.
+    # Trimming to each slope's valid window does the reverse, discarding more
+    # blank margin the steeper the shear.
+    sheared = cv2.warpAffine(mask, matrix, (width, height + 2 * pad),
+                             flags=cv2.INTER_NEAREST,
+                             borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+    return sheared.sum(axis=1)
+
+
+def _profile_sharpness(profile: np.ndarray) -> float:
+    """How strongly the profile separates lines from the gaps between them."""
+    if profile.size == 0 or profile.mean() <= 0:
+        return 0.0
+    return float(profile.var() / (profile.mean() ** 2))
+
+
+def text_slope(mask: np.ndarray, limit: float = 0.12, steps: int = 97) -> float:
+    """The shear that would make this block's text lines horizontal."""
+    margin = int(np.ceil(limit * mask.shape[1]))
+    candidates = np.linspace(-limit, limit, steps)
+    scores = [_profile_sharpness(_sheared_profile(mask, s, margin)) for s in candidates]
+    return float(candidates[int(np.argmax(scores))])
+
+
+def slope_field(gray: np.ndarray, zones: int = 9) -> np.ndarray:
+    """The text slope at every row, because one angle is not enough here.
+
+    Page 54 is already deskewed: measured over the whole page the best angle is
+    0.00 degrees, so a rotation has nothing left to correct. Measured in
+    horizontal zones it runs from +3.0 degrees at the top to -1.7 at the
+    bottom, a swing of nearly five degrees, because the hand drifts down the
+    page and a bound book does not lie flat. At +3 degrees a line falls 74
+    pixels across the page while being 48 pixels tall, which is why a straight
+    band that starts on one line ends on the next.
+
+    The drift is smooth, so a straight line is fitted through the zone
+    measurements rather than interpolating them. That rejects the noise of any
+    one zone, and a zone is only three or four lines of text.
+    """
+    mask = _ink_mask_binary(gray)
+    height = gray.shape[0]
+    edges = np.linspace(0, height, zones + 1)
+
+    centres: list[float] = []
+    slopes: list[float] = []
+    for i in range(zones):
+        centre = (edges[i] + edges[i + 1]) / 2
+        # Overlapping windows: each zone is measured on more text than it
+        # covers, so neighbouring estimates cannot disagree wildly.
+        half = (edges[i + 1] - edges[i]) * 0.8
+        block = mask[int(max(centre - half, 0)):int(min(centre + half, height))]
+        if block.sum() < 800:
+            continue
+        centres.append(centre)
+        slopes.append(text_slope(block))
+
+    if len(centres) < 3:
+        return np.zeros(height, dtype=np.float32)
+    fit = np.polyfit(centres, slopes, 1)
+    return np.polyval(fit, np.arange(height)).astype(np.float32)
+
+
+def _ink_mask_binary(gray: np.ndarray) -> np.ndarray:
+    _, mask = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    return (mask > 0).astype(np.float32)
+
+
+def flatten_lines(gray: np.ndarray, zones: int = 9) -> tuple[np.ndarray, float]:
+    """Shear each row until the writing runs level, and say how much it moved.
+
+    Every column is translated vertically, never scaled, so letter shapes reach
+    the recognition engines and the reviewer exactly as the writer made them.
+    """
+    slopes = slope_field(gray, zones)
+    spread = float(np.degrees(np.arctan(slopes.max())) -
+                   np.degrees(np.arctan(slopes.min())))
+    if spread < 0.15 and abs(slopes).max() < 0.004:
+        return gray, 0.0   # already level; do not resample for nothing
+
+    height, width = gray.shape[:2]
+    # Shear about the middle of the page rather than the left edge, so the
+    # correction is split between the two margins instead of pushing the whole
+    # right-hand side off the picture. It halves how far any pixel travels.
+    xs = np.arange(width, dtype=np.float32) - width / 2
+    map_x = np.tile(np.arange(width, dtype=np.float32), (height, 1))
+    map_y = (np.arange(height, dtype=np.float32).reshape(-1, 1)
+             - slopes.reshape(-1, 1) * xs.reshape(1, -1)).astype(np.float32)
+
+    # Fill from outside the page with paper, never by repeating the edge row.
+    # Replicating it smears the last line of writing downwards into a band of
+    # fake ink, and the segmenter then reports it as an extra line of text.
+    paper = float(np.median(gray))
+    flat = cv2.remap(gray, map_x, map_y, cv2.INTER_LINEAR,
+                     borderMode=cv2.BORDER_CONSTANT, borderValue=paper)
+    return flat, spread
+
+
 def rotate(gray: np.ndarray, degrees: float) -> np.ndarray:
     if abs(degrees) < 0.05:
         return gray
@@ -390,6 +510,20 @@ def restore_page(path: Path, cfg: dict | None = None) -> tuple[np.ndarray, Resto
         report.skew_corrected_deg = angle
         if abs(angle) > 5.0:
             report.warnings.append(f"large skew corrected ({angle:+.1f} deg); check framing")
+
+    # Deskew turns the page; this turns each line. They are different faults:
+    # a global rotation cannot fix a slope that changes down the page, and on
+    # page 54 the rotation is already optimal at zero while the lines still
+    # swing five degrees from top to bottom.
+    if cfg.get("flatten_lines", True):
+        gray, spread = flatten_lines(gray, int(cfg.get("flatten_zones", 9)))
+        report.line_slope_spread_deg = spread
+        if spread > 6.0:
+            report.warnings.append(
+                f"the writing slopes {spread:.1f} deg differently between the top "
+                "and bottom of this page; it has been flattened, but check the "
+                "line crops"
+            )
 
     gray, shadow_box = trim_edge_shadows(gray)
     report.shadow_trim = (shadow_box[0], gray.shape[1] + shadow_box[0])

@@ -34,6 +34,14 @@ class Line:
     box: tuple[int, int, int, int]  # x0, y0, x1, y1 in restored-page pixels
     ink_fraction: float = 0.0
     confidence: float = 1.0
+    #: The row the writing sits on, averaged across the line. A summary for
+    #: reports; the crop uses the full curve below.
+    writing_row: float = 0.0
+    #: This line's upper and lower boundaries, as control points [x, y] across
+    #: the page. Each runs halfway to the neighbouring line's writing, so the
+    #: crop follows the writing instead of assuming it is level. See `crop`.
+    top: list[list[int]] = field(default_factory=list)
+    bottom: list[list[int]] = field(default_factory=list)
 
     @property
     def height(self) -> int:
@@ -43,10 +51,74 @@ class Line:
     def width(self) -> int:
         return self.box[2] - self.box[0]
 
-    def crop(self, page: np.ndarray, pad: int = 6) -> np.ndarray:
-        x0, y0, x1, y1 = self.box
-        h, w = page.shape[:2]
-        return page[max(y0 - pad, 0):min(y1 + pad, h), max(x0 - pad, 0):min(x1 + pad, w)]
+    def curves(self, width: int) -> tuple[np.ndarray, np.ndarray]:
+        """The upper and lower boundary at every column."""
+        return (_curve(self.top, width, self.box[1]),
+                _curve(self.bottom, width, self.box[3]))
+
+    def crop(self, page: np.ndarray, pad: int = 4) -> np.ndarray:
+        """This line, following its own writing, and nothing else.
+
+        Three shapes were measured on page 54. Foreign ink is the share of ink
+        in the crop that belongs to another line.
+
+            the band as a rectangle          9.3% foreign, and it merged
+                                             whole pairs of lines together
+            writing row +/- 0.5 pitch        1.4% foreign, 97.7% of its own kept,
+                                             and it cut the tops off capitals
+            halfway to each neighbour        still carried a readable strip of
+                                             the line below
+            along the emptiest row between   complete lines, and only a sliver
+            them, following the writing      of an ascender left
+
+        A band is the wrong shape: it runs from the topmost ascender to the
+        lowest descender, which on handwriting this tight is most of the way to
+        the next line. A fixed reach is the wrong size: it is the same for a
+        line of capitals and a line of descenders, so it clips "Zur Strafe" to
+        keep a descender out.
+
+        Halfway to the neighbouring writing is both, and following the writing
+        rather than a straight line is what makes it work. Restoration takes
+        out the part of the drift that varies down the page, but each line also
+        wanders on its own, by a median of 9 pixels and up to 38 against a line
+        height of 42.
+
+        Each column is translated, never scaled or rotated, so letters keep the
+        shape and proportions the writer gave them. Anything past the boundary
+        is filled with paper, so a column where this line happens to sit high
+        does not show the top of the next one underneath it.
+        """
+        height, width = page.shape[:2]
+        x0 = max(self.box[0] - pad, 0)
+        x1 = min(self.box[2] + pad, width)
+        if x1 <= x0:
+            return page[self.box[1]:self.box[3], self.box[0]:self.box[2]]
+
+        top, bottom = self.curves(width)
+        top = np.clip(top[x0:x1], 0, height - 1)
+        bottom = np.clip(bottom[x0:x1], 0, height - 1)
+        thickness = int(np.ceil(np.max(bottom - top)))
+        if thickness < 4:
+            return page[self.box[1]:self.box[3], x0:x1]
+
+        offsets = np.arange(thickness, dtype=np.float32).reshape(-1, 1)
+        map_y = top.reshape(1, -1) + offsets
+        map_x = np.tile(np.arange(x0, x1, dtype=np.float32), (thickness, 1))
+
+        paper = float(np.median(page))
+        strip = cv2.remap(page, map_x, map_y.astype(np.float32), cv2.INTER_LINEAR,
+                          borderMode=cv2.BORDER_CONSTANT, borderValue=paper)
+        strip[map_y > bottom.reshape(1, -1)] = paper
+        return strip
+
+
+def _curve(points: list[list[int]], width: int, fallback: float) -> np.ndarray:
+    """A boundary at every column, from the control points in the manifest."""
+    if not points:
+        return np.full(width, float(fallback), dtype=np.float32)
+    xs = np.array([p[0] for p in points], dtype=np.float32)
+    ys = np.array([p[1] for p in points], dtype=np.float32)
+    return np.interp(np.arange(width), xs, ys).astype(np.float32)
 
 
 @dataclass
@@ -194,6 +266,104 @@ def _split_merged_bands(
     return out
 
 
+def writing_curve(page: np.ndarray, y0: int, y1: int, slices: int = 20,
+                  smooth: int = 5) -> np.ndarray:
+    """Where this line's writing sits at each column across the page.
+
+    Taken from the bottom of the letter bodies rather than the centre of the
+    ink. The centre moves with the text: a stretch full of tall letters pulls
+    it up and a run of descenders drags it down, so a boundary placed on it
+    wanders for reasons that have nothing to do with where the line is. The
+    80th percentile of ink rows tracks the writing itself.
+
+    Measured in slices across the page and smoothed, because a line drifts
+    gradually. A straight line fitted through the slices is not enough: on page
+    54 it leaves four lines of 32 still wandering more than half a line height,
+    which is what clipped the tops off the right-hand half of a line.
+    """
+    width = page.shape[1]
+    band = _ink_mask(page[y0:y1])
+    rows, columns = np.nonzero(band)
+    if rows.size < 150:
+        return np.full(width, (y0 + y1) / 2, dtype=np.float32)
+
+    edges = np.linspace(0, width, slices + 1)
+    xs: list[float] = []
+    ys: list[float] = []
+    for i in range(slices):
+        inside = (columns >= edges[i]) & (columns < edges[i + 1])
+        if inside.sum() >= 15:
+            xs.append(float(edges[i] + edges[i + 1]) / 2)
+            ys.append(float(np.percentile(rows[inside], 80)) + y0)
+
+    if len(xs) < 4:
+        return np.full(width, (y0 + y1) / 2, dtype=np.float32)
+
+    values = np.array(ys, dtype=np.float32)
+    if values.size >= smooth:
+        kernel = np.ones(smooth, dtype=np.float32) / smooth
+        padded = np.pad(values, (smooth // 2, smooth // 2), mode="edge")
+        values = np.convolve(padded, kernel, mode="valid")[:len(xs)]
+    return np.interp(np.arange(width), np.array(xs, dtype=np.float32),
+                     values).astype(np.float32)
+
+
+def boundary_curve(page: np.ndarray, above: np.ndarray, below: np.ndarray,
+                   slices: int = 24, smooth: int = 5) -> np.ndarray:
+    """Where to cut between two lines: the emptiest row, column by column.
+
+    Halfway between the two writing rows sounds right and is not. The writing
+    row is the foot of the letter bodies, so the midpoint between two of them
+    falls wherever it falls, and on page 54 it landed inside the upper half of
+    the next line's letters: the crop of "Soll er bleiben wo er ist." carried a
+    readable strip of the line below it.
+
+    The gap between two lines is not in a fixed place, it is wherever there is
+    no ink, and that is worth measuring rather than assuming. Searching it per
+    column slice cuts 36% less ink than the midpoint and leaves a sliver of an
+    ascender instead of half a sentence.
+
+    Some ink always has to be cut. In a hand this tight one line's descenders
+    and the next line's ascenders occupy the same rows, and no boundary of any
+    shape separates them completely.
+    """
+    width = page.shape[1]
+    ink = _ink_mask(page).astype(np.float32)
+    edges = np.linspace(0, width, slices + 1).astype(int)
+
+    xs: list[float] = []
+    ys: list[float] = []
+    for i in range(slices):
+        left, right = edges[i], edges[i + 1]
+        low = int(np.median(above[left:right])) + 3
+        high = int(np.median(below[left:right])) - 3
+        if high - low < 4:
+            continue
+        profile = ink[low:high, left:right].sum(axis=1)
+        window = min(5, len(profile))
+        profile = np.convolve(profile, np.ones(window) / window, mode="same")
+        xs.append((left + right) / 2)
+        ys.append(low + int(np.argmin(profile)))
+
+    if len(xs) < 4:
+        return (above + below) / 2
+
+    values = np.array(ys, dtype=np.float32)
+    if values.size >= smooth:
+        padded = np.pad(values, (smooth // 2, smooth // 2), mode="edge")
+        values = np.convolve(padded, np.ones(smooth) / smooth, mode="valid")[:len(xs)]
+    return np.interp(np.arange(width), np.array(xs, dtype=np.float32),
+                     values).astype(np.float32)
+
+
+def _control_points(curve: np.ndarray, step: int = 64) -> list[list[int]]:
+    """Sample a boundary for the manifest, rather than storing every column."""
+    xs = list(range(0, len(curve), step))
+    if xs[-1] != len(curve) - 1:
+        xs.append(len(curve) - 1)
+    return [[x, int(round(float(curve[x])))] for x in xs]
+
+
 def _horizontal_extent(page: np.ndarray, y0: int, y1: int) -> tuple[int, int]:
     """Where the ink actually starts and stops on this line."""
     columns = _ink_mask(page[y0:y1]).sum(axis=0)
@@ -203,8 +373,16 @@ def _horizontal_extent(page: np.ndarray, y0: int, y1: int) -> tuple[int, int]:
     return int(active.min()), int(active.max()) + 1
 
 
-def segment_projection(page: np.ndarray, min_line_height: int = 14) -> list[Line]:
-    """Segment by horizontal projection profile. No model, no GPU."""
+def find_bands(page: np.ndarray, min_line_height: int = 14
+               ) -> tuple[list[tuple[int, int]], float]:
+    """Roughly where each line sits vertically, and the page's line pitch.
+
+    Separated from `segment_projection` because the seam segmenter needs the
+    same answer. On page 54 this finds exactly the 35 lines of the hand
+    transcription, so the count it produces is trustworthy; what is not
+    trustworthy is treating each band as a horizontal rectangle, which is what
+    `segment_seams` exists to replace.
+    """
     profile = _ink_profile(page)
     pitch = estimate_line_pitch(profile)
     if pitch > 0:
@@ -213,24 +391,63 @@ def segment_projection(page: np.ndarray, min_line_height: int = 14) -> list[Line
 
     bands = _split_bands(profile, min_line_height)
     if not bands:
-        return []
+        return [], pitch
 
     if pitch <= 0:
         pitch = float(np.median([y1 - y0 for y0, y1 in bands]))
     bands = _split_merged_bands(bands, profile, pitch)
 
-    lines: list[Line] = []
-    for i, (y0, y1) in enumerate(bands):
+    # Drop what is not a line. Filtering here rather than in each segmenter is
+    # what keeps them agreeing on how many lines the page has: a band the
+    # projection discards but the seam carver keeps is an extra line appearing
+    # or vanishing depending on which segmenter ran.
+    kept: list[tuple[int, int]] = []
+    for y0, y1 in bands:
         if y1 - y0 < min_line_height:
             continue
         x0, x1 = _horizontal_extent(page, y0, y1)
-        if x1 - x0 < min_line_height:  # a stray blot, not a line
+        if x1 - x0 < min_line_height:   # a stray blot, not a line
             continue
+        kept.append((y0, y1))
+    return kept, pitch
+
+
+def segment_projection(page: np.ndarray, min_line_height: int = 14) -> list[Line]:
+    """Segment by horizontal projection profile. No model, no GPU."""
+    bands, pitch = find_bands(page, min_line_height)
+    if not bands:
+        return []
+    min_line_height = max(min_line_height, int(pitch * 0.35)) if pitch > 0 else min_line_height
+
+    width = page.shape[1]
+    writing = [writing_curve(page, y0, y1) for y0, y1 in bands]
+    reach = pitch * 0.6 if pitch > 0 else 25.0
+
+    # One boundary between each pair of lines, so line N stops exactly where
+    # line N+1 starts and no stroke is read twice or dropped.
+    boundaries = [writing[0] - reach]
+    for i in range(len(writing) - 1):
+        boundaries.append(boundary_curve(page, writing[i], writing[i + 1]))
+    boundaries.append(writing[-1] + reach)
+
+    lines: list[Line] = []
+    for i, (y0, y1) in enumerate(bands):
+        # No cap on how far a crop may reach. A boundary is already confined
+        # between the two writing rows it separates, so it cannot run away, and
+        # capping it left a strip belonging to neither line at every paragraph
+        # break: 312 pixels of ink fell into one such strip on page 54 and were
+        # never read by anything.
+        top, bottom = boundaries[i], boundaries[i + 1]
+
+        x0, x1 = _horizontal_extent(page, int(top.min()), int(np.ceil(bottom.max())))
         lines.append(
             Line(
                 index=len(lines),
-                box=(x0, y0, x1, y1),
+                box=(x0, int(top.min()), x1, int(np.ceil(bottom.max()))),
                 ink_fraction=float(_ink_mask(page[y0:y1, x0:x1]).mean()),
+                writing_row=float(np.median(writing[i])),
+                top=_control_points(top),
+                bottom=_control_points(bottom),
             )
         )
     return lines
@@ -266,27 +483,44 @@ def segment_kraken(page: np.ndarray, model_path: Path) -> list[Line]:
     return lines
 
 
-def flag_suspicious(lines: list[Line]) -> list[str]:
+def flag_suspicious(lines: list[Line], page: np.ndarray | None = None) -> list[str]:
     """Surface the segmentation failures that quietly destroy text.
 
     A merged pair of lines and a line split in half both produce plausible
-    output that no later stage can detect, so they are called out here by
-    comparing each line against the page's own median.
+    output that no later stage can detect, so they are called out here.
+
+    Measured on the spacing between writing rows, not on the height of the
+    crops. A crop now reaches from the gap above the line to the gap below it
+    and its height says as much about the neighbours' descenders as about this
+    line; judging merges by it flags every page. The distance from one line's
+    writing to the next is the page's own rhythm, and a merge doubles it.
     """
     if len(lines) < 3:
         return ["fewer than three lines found; segmentation probably failed"]
 
     warnings: list[str] = []
-    heights = np.array([ln.height for ln in lines])
-    median = float(np.median(heights))
-
-    tall = [ln.index for ln in lines if ln.height > median * 1.7]
-    if tall:
-        warnings.append(f"lines {tall} are unusually tall; possibly two lines merged")
-
-    short = [ln.index for ln in lines if ln.height < median * 0.5]
-    if short:
-        warnings.append(f"lines {short} are unusually short; possibly split or noise")
+    rows = np.array([ln.writing_row or (ln.box[1] + ln.box[3]) / 2 for ln in lines])
+    gaps = np.diff(rows)
+    if gaps.size:
+        median = float(np.median(gaps))
+        if median > 0:
+            # A double-height step is either a line that was missed or a
+            # paragraph break, and those look identical in the spacing alone.
+            # What separates them is whether there is writing in the gap.
+            # Page 54 has one 104px step at a paragraph break, and flagging it
+            # would teach the operator to ignore this warning.
+            wide = [i for i, gap in enumerate(gaps) if gap > median * 1.8]
+            missed = [lines[i + 1].index for i in wide
+                      if page is None or _gap_has_writing(page, lines[i], lines[i + 1])]
+            if missed:
+                warnings.append(
+                    f"an unusually large step before lines {missed}, with writing "
+                    "in the gap; a line may have been missed between them"
+                )
+            split = [lines[i + 1].index for i, gap in enumerate(gaps) if gap < median * 0.45]
+            if split:
+                warnings.append(f"lines {split} sit almost on top of the line "
+                                "above; one line may have been split in two")
 
     widths = np.array([ln.width for ln in lines])
     narrow = [ln.index for ln in lines if ln.width < float(np.median(widths)) * 0.25]
@@ -294,6 +528,16 @@ def flag_suspicious(lines: list[Line]) -> list[str]:
         warnings.append(f"lines {narrow} are very narrow; check for stray marks")
 
     return warnings
+
+
+def _gap_has_writing(page: np.ndarray, above: Line, below: Line,
+                     share: float = 0.02) -> bool:
+    """Whether the space between two lines holds writing or is simply blank."""
+    top = int(above.writing_row + (below.writing_row - above.writing_row) * 0.25)
+    bottom = int(above.writing_row + (below.writing_row - above.writing_row) * 0.75)
+    if bottom - top < 4:
+        return False
+    return bool(_ink_mask(page[top:bottom]).mean() > share)
 
 
 def layout_page(path: Path, cfg: dict | None = None) -> tuple[np.ndarray, LayoutReport]:
@@ -312,7 +556,7 @@ def layout_page(path: Path, cfg: dict | None = None) -> tuple[np.ndarray, Layout
         lines, which = segment_projection(masked), "projection"
 
     report = LayoutReport(page=path.stem, segmenter=which, lines=lines, header_masked_px=cut)
-    report.warnings = flag_suspicious(lines)
+    report.warnings = flag_suspicious(lines, masked)
     return page, report
 
 
