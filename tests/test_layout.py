@@ -344,3 +344,115 @@ def test_a_crop_keeps_its_own_tall_letters() -> None:
         f"the crop kept {kept} ink pixels; the line plus its ascenders is "
         f"{plain + ascender_ink}, so the tall letters were cut off"
     )
+
+
+# --- following each line across the page -----------------------------------
+#
+# A profile over the whole width assumes the lines are horizontal. Every
+# attempt to work around that while keeping the whole-width profile failed the
+# same way: a band is a rectangle, a sloping line leaves it partway across the
+# page, and anything measured inside the band past that point is measuring the
+# neighbour. Profiles are taken in narrow vertical strips instead, where the
+# lines really are horizontal, and each line is followed from strip to strip.
+
+
+def _sloping_page(slope_top: float, slope_bottom: float, height: int = 900,
+                  width: int = 1200) -> np.ndarray:
+    return _ruled_page(slope_top, slope_bottom, height, width)
+
+
+def test_every_line_is_followed_across_a_sloping_page() -> None:
+    page = _sloping_page(np.tan(np.radians(2.5)), np.tan(np.radians(-2.0)))
+    curves = layout.trace_lines(page, pitch=50.0)
+
+    expected = len(range(60, 900 - 60, 50))
+    assert len(curves) == expected, f"found {len(curves)} lines, expected {expected}"
+
+    # Each track must sit on its own line's ink at both margins, which is the
+    # thing a horizontal band cannot do.
+    ink = page < 128
+    for curve in curves:
+        for column in (150, 600, 1050):
+            row = int(curve[column])
+            assert ink[max(row - 10, 0):row + 24, column].any(), (
+                f"the track left the writing at column {column}"
+            )
+
+
+def test_tracks_never_cross() -> None:
+    """A crossing turns the region between two lines inside out, and the crop
+    of one of them comes out empty."""
+    page = _sloping_page(np.tan(np.radians(3.0)), np.tan(np.radians(-3.0)))
+    curves = layout.trace_lines(page, pitch=50.0)
+    for above, below in zip(curves, curves[1:]):
+        assert np.all(below > above), "two tracks crossed"
+
+
+def test_a_track_holds_level_past_the_end_of_its_line() -> None:
+    """Otherwise it keeps climbing at its last angle across empty paper and
+    walks into the line above, and the crop below reaches up into writing that
+    is not its own."""
+    page = np.full((500, 1200), 245, np.uint8)
+    for y in range(80, 460, 50):
+        stop = 400 if y == 280 else 1120     # one short line
+        for x in range(80, stop):
+            row = int(y + 0.05 * (x - 600))
+            page[row:row + 14, x] = 40
+
+    curves = layout.trace_lines(page, pitch=50.0)
+    short = min(curves, key=lambda c: abs(np.median(c) - 280))
+    tail = short[600:]
+    assert tail.max() - tail.min() < 12, (
+        f"the track wandered {tail.max() - tail.min():.0f}px past the end of its line"
+    )
+
+
+def test_two_tracks_on_one_line_are_merged() -> None:
+    """An extra track would split a line and both halves would be read whole."""
+    page = _ruled_page(0.0, 0.0)
+    curves = layout.trace_lines(page, pitch=50.0)
+    spacing = np.diff([float(np.median(c)) for c in curves])
+    assert spacing.min() > 25, f"two tracks ended up on one line: {spacing.min():.0f}px apart"
+
+
+def test_the_crop_is_level_and_whole() -> None:
+    """The two things the reviewer actually asked for, on a page that slopes.
+
+    Level, because every column is shifted so the writing sits on one row.
+    Whole, because the crop is as tall as the widest gap between its boundaries
+    anywhere along the line, so nothing is cut off at either end.
+    """
+    page = _sloping_page(np.tan(np.radians(2.5)), np.tan(np.radians(-2.0)))
+    lines = layout.segment_projection(page)
+    assert len(lines) >= 10
+
+    for line in lines[2:-2]:
+        crop = line.crop(page)
+        ink = crop < 128
+        rows, columns = np.nonzero(ink)
+        if rows.size < 200:
+            continue
+        edges = np.linspace(columns.min(), columns.max(), 9)
+        tops = [rows[(columns >= edges[i]) & (columns < edges[i + 1])].min()
+                for i in range(8)
+                if ((columns >= edges[i]) & (columns < edges[i + 1])).sum() > 20]
+        assert max(tops) - min(tops) <= 4, (
+            f"line {line.index} still slopes by {max(tops) - min(tops)}px inside its crop"
+        )
+
+
+def test_no_ink_of_a_line_is_left_outside_its_own_crop() -> None:
+    page = _sloping_page(np.tan(np.radians(2.5)), np.tan(np.radians(-2.0)))
+    lines = layout.segment_projection(page)
+    ink = layout._ink_mask(page)
+    rows = np.arange(page.shape[0]).reshape(-1, 1)
+
+    for line in lines:
+        top, bottom = line.curves(page.shape[1])
+        mine = ink & (rows >= top.reshape(1, -1)) & (rows <= bottom.reshape(1, -1))
+        if not mine.sum():
+            continue
+        inside = mine[:, line.box[0]:line.box[2]].sum()
+        assert inside == mine.sum(), (
+            f"line {line.index} has ink outside the crop's own width"
+        )

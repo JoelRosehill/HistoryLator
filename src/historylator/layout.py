@@ -37,9 +37,12 @@ class Line:
     #: The row the writing sits on, averaged across the line. A summary for
     #: reports; the crop uses the full curve below.
     writing_row: float = 0.0
-    #: This line's upper and lower boundaries, as control points [x, y] across
-    #: the page. Each runs halfway to the neighbouring line's writing, so the
-    #: crop follows the writing instead of assuming it is level. See `crop`.
+    #: The writing itself, as control points [x, y] across the page. The crop
+    #: is straightened against this, which is what makes the text come out
+    #: level. See `crop`.
+    writing: list[list[int]] = field(default_factory=list)
+    #: This line's upper and lower boundaries, as control points. Each follows
+    #: the emptiest row between this line and its neighbour.
     top: list[list[int]] = field(default_factory=list)
     bottom: list[list[int]] = field(default_factory=list)
 
@@ -56,37 +59,32 @@ class Line:
         return (_curve(self.top, width, self.box[1]),
                 _curve(self.bottom, width, self.box[3]))
 
+    def writing_curve_at(self, width: int) -> np.ndarray:
+        """The writing itself at every column."""
+        return _curve(self.writing, width, self.writing_row
+                      or (self.box[1] + self.box[3]) / 2)
+
     def crop(self, page: np.ndarray, pad: int = 4) -> np.ndarray:
-        """This line, following its own writing, and nothing else.
+        """This line, pulled straight, whole, and with nothing else in it.
 
-        Three shapes were measured on page 54. Foreign ink is the share of ink
-        in the crop that belongs to another line.
+        Three separate things have to be right, and each was got wrong first.
 
-            the band as a rectangle          9.3% foreign, and it merged
-                                             whole pairs of lines together
-            writing row +/- 0.5 pitch        1.4% foreign, 97.7% of its own kept,
-                                             and it cut the tops off capitals
-            halfway to each neighbour        still carried a readable strip of
-                                             the line below
-            along the emptiest row between   complete lines, and only a sliver
-            them, following the writing      of an ascender left
+        **It has to be level.** Every column is shifted so the writing sits on
+        one row. Straightening against the boundary instead looks similar and
+        is not: a boundary wanders to wherever the gap is, so the writing keeps
+        its slope inside the crop and climbs off the top edge.
 
-        A band is the wrong shape: it runs from the topmost ascender to the
-        lowest descender, which on handwriting this tight is most of the way to
-        the next line. A fixed reach is the wrong size: it is the same for a
-        line of capitals and a line of descenders, so it clips "Zur Strafe" to
-        keep a descender out.
+        **All of it has to be there.** The crop is as tall as the widest gap
+        between the boundaries anywhere along the line, so the ascenders of one
+        word and the descenders of another both fit, wherever they fall. Sizing
+        it to one fixed reach clipped the tops off capitals.
 
-        Halfway to the neighbouring writing is both, and following the writing
-        rather than a straight line is what makes it work. Restoration takes
-        out the part of the drift that varies down the page, but each line also
-        wanders on its own, by a median of 9 pixels and up to 38 against a line
-        height of 42.
+        **None of the neighbours may be in it.** Anything past the boundaries is
+        filled with paper, so a column where this line sits high does not show
+        the line below underneath it.
 
-        Each column is translated, never scaled or rotated, so letters keep the
-        shape and proportions the writer gave them. Anything past the boundary
-        is filled with paper, so a column where this line happens to sit high
-        does not show the top of the next one underneath it.
+        Nothing is rotated or scaled: each column is translated and no more, so
+        letters keep the shape and proportions the writer gave them.
         """
         height, width = page.shape[:2]
         x0 = max(self.box[0] - pad, 0)
@@ -95,20 +93,26 @@ class Line:
             return page[self.box[1]:self.box[3], self.box[0]:self.box[2]]
 
         top, bottom = self.curves(width)
+        writing = self.writing_curve_at(width)
         top = np.clip(top[x0:x1], 0, height - 1)
         bottom = np.clip(bottom[x0:x1], 0, height - 1)
-        thickness = int(np.ceil(np.max(bottom - top)))
+        writing = np.clip(writing[x0:x1], 0, height - 1)
+
+        above = int(np.ceil(max(float(np.max(writing - top)), 1.0)))
+        below = int(np.ceil(max(float(np.max(bottom - writing)), 1.0)))
+        thickness = above + below
         if thickness < 4:
             return page[self.box[1]:self.box[3], x0:x1]
 
         offsets = np.arange(thickness, dtype=np.float32).reshape(-1, 1)
-        map_y = top.reshape(1, -1) + offsets
+        map_y = (writing - above).reshape(1, -1) + offsets
         map_x = np.tile(np.arange(x0, x1, dtype=np.float32), (thickness, 1))
 
         paper = float(np.median(page))
         strip = cv2.remap(page, map_x, map_y.astype(np.float32), cv2.INTER_LINEAR,
                           borderMode=cv2.BORDER_CONSTANT, borderValue=paper)
-        strip[map_y > bottom.reshape(1, -1)] = paper
+        outside = (map_y < top.reshape(1, -1)) | (map_y > bottom.reshape(1, -1))
+        strip[outside] = paper
         return strip
 
 
@@ -266,6 +270,152 @@ def _split_merged_bands(
     return out
 
 
+# --- tracking each line across the page ------------------------------------
+#
+# A projection profile over the whole width assumes the lines are horizontal.
+# They are not, and every attempt to work around that while keeping the whole-
+# width profile failed in the same way: a band found from the profile is a
+# horizontal rectangle, a line leaves it partway across the page, and anything
+# measured inside the band past that point is measuring the neighbouring line.
+# The writing curve came out wrong on the right-hand half of exactly the lines
+# that slope most, so the boundary derived from it cut through the middle of
+# the words there.
+#
+# Profiles are taken in narrow vertical strips instead. Across 90 pixels even a
+# three-degree line moves five pixels, so within one strip the lines really are
+# horizontal and the profile really does find them. Each line is then followed
+# from strip to strip.
+
+
+def _smooth(values: np.ndarray, window: int) -> np.ndarray:
+    window = max(3, int(window) | 1)
+    if values.size < window:
+        return values
+    padded = np.pad(values, (window // 2, window // 2), mode="edge")
+    return np.convolve(padded, np.ones(window) / window, mode="valid")[:values.size]
+
+
+def strip_peaks(profile: np.ndarray, pitch: float, floor: float = 0.18) -> list[int]:
+    """Rows where writing sits in one vertical strip, strongest first.
+
+    A minimum separation of six tenths of the line pitch is what stops a single
+    line with a gap in the middle of its letters from being counted twice.
+    """
+    if profile.max() <= 0:
+        return []
+    smoothed = _smooth(profile, max(3, pitch / 6))
+    threshold = smoothed.max() * floor
+    candidates = [
+        i for i in range(1, len(smoothed) - 1)
+        if smoothed[i] >= smoothed[i - 1] and smoothed[i] > smoothed[i + 1]
+        and smoothed[i] > threshold
+    ]
+    candidates.sort(key=lambda i: -smoothed[i])
+
+    keep: list[int] = []
+    separation = max(4, pitch * 0.6)
+    for index in candidates:
+        if all(abs(index - other) >= separation for other in keep):
+            keep.append(index)
+    return sorted(keep)
+
+
+def trace_lines(page: np.ndarray, pitch: float, strips: int = 16
+                ) -> list[np.ndarray]:
+    """Follow every line of writing across the page, one row per column.
+
+    Seeded from whichever strip sees the most lines, then extended outwards a
+    strip at a time. Each step predicts where the line should be from the slope
+    it has been running at and accepts the nearest peak within half a pitch;
+    where a line has ended, or a word simply has no ink in that strip, the
+    prediction is kept and the track carries on straight.
+    """
+    height, width = page.shape[:2]
+    if pitch <= 0 or width < strips * 2:
+        return []
+
+    ink = _ink_mask(page).astype(np.float32)
+    edges = np.linspace(0, width, strips + 1).astype(int)
+    centres = [(edges[i] + edges[i + 1]) / 2 for i in range(strips)]
+    peaks = [strip_peaks(ink[:, edges[i]:edges[i + 1]].sum(axis=1), pitch)
+             for i in range(strips)]
+
+    anchor = max(range(strips), key=lambda i: (len(peaks[i]), -i))
+    if not peaks[anchor]:
+        return []
+
+    tracks = [{anchor: float(row)} for row in peaks[anchor]]
+    #: Where each track is expected next. Kept apart from the track itself so
+    #: that only real observations are ever stored: a strip where the line has
+    #: no ink contributes nothing, and the gap is filled by interpolating
+    #: between the observations either side of it. Past the end of a line there
+    #: is nothing to interpolate between, so the curve simply holds its last
+    #: measured value, which is what stops a short line from climbing across
+    #: empty paper into the line above.
+    cursor = [dict(track) for track in tracks]
+    tolerance = max(6.0, pitch * 0.5)
+
+    def extend(order: list[int]) -> None:
+        for step, index in enumerate(order):
+            previous = order[step - 1] if step else anchor
+            for track, seen in zip(tracks, cursor):
+                if previous not in seen:
+                    continue
+                # The slope this line has been running at lately, from its last
+                # few strips rather than from end to end: a line that levels
+                # off halfway should not keep climbing at the angle it started
+                # with. Clamped, because past about six degrees the prediction
+                # does more harm than the missing peak.
+                known = sorted(k for k in track)
+                recent = known[-4:] if index > previous else known[:4]
+                slope = 0.0
+                if len(recent) >= 2:
+                    first, last = recent[0], recent[-1]
+                    if centres[last] != centres[first]:
+                        slope = ((track[last] - track[first])
+                                 / (centres[last] - centres[first]))
+                slope = float(np.clip(slope, -0.10, 0.10))
+                predicted = seen[previous] + slope * (centres[index] - centres[previous])
+
+                near = [row for row in peaks[index] if abs(row - predicted) <= tolerance]
+                if near:
+                    found = float(min(near, key=lambda r: abs(r - predicted)))
+                    track[index] = found
+                    seen[index] = found
+                else:
+                    seen[index] = seen[previous]
+
+    extend(list(range(anchor + 1, strips)))
+    extend(list(range(anchor - 1, -1, -1)))
+
+    curves: list[np.ndarray] = []
+    for track in tracks:
+        columns = sorted(track)
+        xs = np.array([centres[i] for i in columns], dtype=np.float32)
+        ys = _smooth(np.array([track[i] for i in columns], dtype=np.float32), 3)
+        curve = np.interp(np.arange(width), xs, ys).astype(np.float32)
+        curves.append(np.clip(curve, 0, height - 1))
+
+    curves.sort(key=lambda c: float(np.median(c)))
+
+    # Two tracks that ended up on the same line of writing are one line, not
+    # two: the extra would split a line in half and both halves would be read
+    # as whole ones.
+    merged: list[np.ndarray] = []
+    for curve in curves:
+        if merged and float(np.median(curve - merged[-1])) < pitch * 0.55:
+            merged[-1] = (merged[-1] + curve) / 2
+        else:
+            merged.append(curve)
+
+    # Tracks must not cross. Where extrapolation has taken one past its
+    # neighbour, push it back: a crossing would make the region between them
+    # inside out and the crop empty.
+    for i in range(1, len(merged)):
+        merged[i] = np.maximum(merged[i], merged[i - 1] + 4)
+    return merged
+
+
 def writing_curve(page: np.ndarray, y0: int, y1: int, slices: int = 20,
                   smooth: int = 5) -> np.ndarray:
     """Where this line's writing sits at each column across the page.
@@ -343,7 +493,7 @@ def boundary_curve(page: np.ndarray, above: np.ndarray, below: np.ndarray,
         window = min(5, len(profile))
         profile = np.convolve(profile, np.ones(window) / window, mode="same")
         xs.append((left + right) / 2)
-        ys.append(low + int(np.argmin(profile)))
+        ys.append(low + _middle_of_the_gap(profile))
 
     if len(xs) < 4:
         return (above + below) / 2
@@ -354,6 +504,30 @@ def boundary_curve(page: np.ndarray, above: np.ndarray, below: np.ndarray,
         values = np.convolve(padded, np.ones(smooth) / smooth, mode="valid")[:len(xs)]
     return np.interp(np.arange(width), np.array(xs, dtype=np.float32),
                      values).astype(np.float32)
+
+
+def _middle_of_the_gap(profile: np.ndarray) -> int:
+    """The centre of the emptiest stretch, not its first row.
+
+    Between two well-separated lines most of the gap is blank, so dozens of
+    rows tie at zero ink and `argmin` returns the first of them. That puts the
+    boundary immediately under the line above and shaves the bottom off its
+    letters. Taking the middle of the longest tied run puts it where a person
+    would draw it.
+    """
+    lowest = float(profile.min())
+    empty = profile <= lowest + 1e-6
+
+    best_start = best_length = 0
+    start = None
+    for i, value in enumerate(np.append(empty, False)):
+        if value and start is None:
+            start = i
+        elif not value and start is not None:
+            if i - start > best_length:
+                best_start, best_length = start, i - start
+            start = None
+    return best_start + best_length // 2 if best_length else int(np.argmin(profile))
 
 
 def _control_points(curve: np.ndarray, step: int = 64) -> list[list[int]]:
@@ -412,40 +586,69 @@ def find_bands(page: np.ndarray, min_line_height: int = 14
     return kept, pitch
 
 
+def _extent_between(page: np.ndarray, top: np.ndarray, bottom: np.ndarray,
+                    pad: int = 6) -> tuple[int, int]:
+    """Where this line's ink starts and stops, looking only between its own
+    boundaries.
+
+    Measured column by column rather than over a rectangle. A rectangle spanning
+    the whole line reaches into the neighbours wherever this line sits high or
+    low, and a crop then runs out to wherever *their* text happens to end.
+    """
+    height, width = page.shape[:2]
+    ink = _ink_mask(page)
+    rows = np.arange(height).reshape(-1, 1)
+    inside = (rows >= top.reshape(1, -1)) & (rows <= bottom.reshape(1, -1))
+    columns = np.nonzero((ink & inside).any(axis=0))[0]
+    if columns.size == 0:
+        return 0, width
+    return max(int(columns.min()) - pad, 0), min(int(columns.max()) + 1 + pad, width)
+
+
 def segment_projection(page: np.ndarray, min_line_height: int = 14) -> list[Line]:
-    """Segment by horizontal projection profile. No model, no GPU."""
-    bands, pitch = find_bands(page, min_line_height)
-    if not bands:
+    """Segment by following each line across the page. No model, no GPU.
+
+    The name is historical: the profile is still what finds the writing, but it
+    is taken in narrow vertical strips and the results are linked into tracks,
+    rather than taken across the whole width and treated as rectangles. See
+    `trace_lines` for why, and docs/line-tracing.md for the measurements.
+    """
+    profile = _ink_profile(page)
+    pitch = estimate_line_pitch(profile)
+    if pitch <= 0:
+        bands, pitch = find_bands(page, min_line_height)
+        if not bands:
+            return []
+
+    writing = trace_lines(page, pitch)
+    if not writing:
+        # No periodic structure to follow. Fall back to the old rectangles,
+        # which are wrong in a known way rather than absent.
+        bands, pitch = find_bands(page, min_line_height)
+        writing = [writing_curve(page, y0, y1) for y0, y1 in bands]
+    if not writing:
         return []
-    min_line_height = max(min_line_height, int(pitch * 0.35)) if pitch > 0 else min_line_height
 
-    width = page.shape[1]
-    writing = [writing_curve(page, y0, y1) for y0, y1 in bands]
-    reach = pitch * 0.6 if pitch > 0 else 25.0
-
-    # One boundary between each pair of lines, so line N stops exactly where
-    # line N+1 starts and no stroke is read twice or dropped.
+    reach = pitch * 0.6
     boundaries = [writing[0] - reach]
     for i in range(len(writing) - 1):
         boundaries.append(boundary_curve(page, writing[i], writing[i + 1]))
     boundaries.append(writing[-1] + reach)
 
     lines: list[Line] = []
-    for i, (y0, y1) in enumerate(bands):
-        # No cap on how far a crop may reach. A boundary is already confined
-        # between the two writing rows it separates, so it cannot run away, and
-        # capping it left a strip belonging to neither line at every paragraph
-        # break: 312 pixels of ink fell into one such strip on page 54 and were
-        # never read by anything.
+    for i, centre in enumerate(writing):
         top, bottom = boundaries[i], boundaries[i + 1]
-
-        x0, x1 = _horizontal_extent(page, int(top.min()), int(np.ceil(bottom.max())))
+        x0, x1 = _extent_between(page, top, bottom)
+        if x1 - x0 < min_line_height:
+            continue
         lines.append(
             Line(
                 index=len(lines),
                 box=(x0, int(top.min()), x1, int(np.ceil(bottom.max()))),
-                ink_fraction=float(_ink_mask(page[y0:y1, x0:x1]).mean()),
-                writing_row=float(np.median(writing[i])),
+                ink_fraction=float(_ink_mask(page[int(top.min()):int(np.ceil(bottom.max())),
+                                                 x0:x1]).mean()),
+                writing_row=float(np.median(centre)),
+                writing=_control_points(centre),
                 top=_control_points(top),
                 bottom=_control_points(bottom),
             )
