@@ -25,3 +25,7 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 .venv/
+
+# One directory per book: photographs and the family's own corrections.
+# Irreplaceable and private. Back this up somewhere that is not git.
+projects/

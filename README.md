@@ -52,7 +52,16 @@ lines are ever sent.
 | 6 train | Not started; needs about thirty verified pages first |
 | fluency | Deferred by design, see below |
 
-Every stage runs from the command line:
+There is a web interface for the parts a person does by hand:
+
+```
+make serve                            # http://localhost:8765
+```
+
+It creates books, scans pages, shows progress, and gives you the German beside
+the Latvian to correct. Nothing typed is ever lost. See docs/web-interface.md.
+
+Every stage also runs from the command line:
 
 ```
 make all                              # capture -> ... -> review

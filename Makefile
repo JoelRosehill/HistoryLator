@@ -2,7 +2,7 @@ PY ?= python3
 export PYTHONPATH := src
 
 .PHONY: help doctor all capture restore layout htr adjudicate review ingest \
-        compose translate evaluate test clean-derived
+        compose translate evaluate serve test clean-derived
 
 help:
 	@echo "make doctor    check this machine against the configured profile"
@@ -17,6 +17,7 @@ help:
 	@echo "make compose   stage 7: verified lines -> paragraphs"
 	@echo "make translate stage 8: German -> raw Latvian"
 	@echo "make evaluate  CER/WER against held-out pages only"
+	@echo "make serve     open the web interface at http://localhost:8765"
 	@echo "make test      run the test suite"
 	@echo "make clean-derived  delete every derived stage, keeping data/00_raw"
 
@@ -55,6 +56,11 @@ translate:
 
 evaluate:
 	$(PY) -m historylator.cli evaluate
+
+# HOST=0.0.0.0 makes it reachable from the rest of your network. There is no
+# password on it, so only do that on a network you trust.
+serve:
+	$(PY) -m historylator.cli serve --host $(or $(HOST),127.0.0.1) --port $(or $(PORT),8765)
 
 test:
 	$(PY) -m pytest -q

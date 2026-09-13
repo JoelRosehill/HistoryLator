@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HistoryLator</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+
+<header class="bar">
+  <nav id="crumbs" class="crumbs" aria-label="Where you are"></nav>
+  <div class="bar-right">
+    <span id="save" class="save" role="status" aria-live="polite"></span>
+    <button id="help-btn" class="ghost" type="button">Keyboard shortcuts</button>
+  </div>
+</header>
+
+<div id="progress-strip" class="progress-strip" hidden>
+  <div class="progress-track"><div id="progress-fill" class="progress-fill"></div></div>
+  <p id="progress-text" class="progress-text"></p>
+</div>
+
+<main id="main" tabindex="-1"></main>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<dialog id="help">
+  <h2>Keyboard shortcuts</h2>
+  <dl class="keys">
+    <dt>Tab</dt><dd>Next line or segment</dd>
+    <dt>Shift + Tab</dt><dd>Previous one</dd>
+    <dt>Ctrl + Enter</dt><dd>Mark this line correct and move on</dd>
+    <dt>Escape</dt><dd>Put back what the machine read</dd>
+    <dt>Ctrl + S</dt><dd>Save now (it saves on its own anyway)</dd>
+    <dt>Alt + ←  /  Alt + →</dt><dd>Previous page / next page</dd>
+  </dl>
+  <p class="muted">Everything you type is saved as you type it. Closing this
+  window, or the whole browser, loses nothing.</p>
+  <form method="dialog"><button class="primary" type="submit">Close</button></form>
+</dialog>
+
+<script src="/vendor/anime.min.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

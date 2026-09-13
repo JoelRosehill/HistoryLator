@@ -401,6 +401,14 @@ def _loop_record(loop) -> dict | None:
     }
 
 
+def cmd_serve(args: argparse.Namespace) -> int:
+    """Stage 0 through 8, in a browser, on the machine the book lives on."""
+    from .server import serve
+
+    serve(host=args.host, port=int(args.port))
+    return 0
+
+
 def cmd_evaluate(args: argparse.Namespace) -> int:
     from .evaluate import compare, evaluate, write_scores
 
@@ -496,6 +504,13 @@ def main(argv: list[str] | None = None) -> int:
     p_tr.add_argument("--no-verify", action="store_true",
                       help="skip the three-stage loop; draft only")
     p_tr.set_defaults(func=cmd_translate)
+
+    p_serve = sub.add_parser("serve", help="open the web interface")
+    p_serve.add_argument("--host", default="127.0.0.1",
+                         help="127.0.0.1 (default) keeps it on this machine; "
+                              "0.0.0.0 lets the rest of your network reach it")
+    p_serve.add_argument("-p", "--port", default=8765)
+    p_serve.set_defaults(func=cmd_serve)
 
     p_ev = sub.add_parser("evaluate", help="CER/WER against held-out pages only")
     p_ev.add_argument("-o", "--output", help="default models/scores.json")
