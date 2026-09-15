@@ -441,7 +441,10 @@ def cmd_serve(args: argparse.Namespace) -> int:
     """Stage 0 through 8, in a browser, on the machine the book lives on."""
     from .server import serve
 
-    serve(host=args.host, port=int(args.port), https=bool(args.https))
+    host = "127.0.0.1" if args.local else args.host
+    https_port = 0 if args.no_https else (
+        int(args.https_port) if args.https_port else None)
+    serve(host=host, port=int(args.port), https_port=https_port)
     return 0
 
 
@@ -542,14 +545,18 @@ def main(argv: list[str] | None = None) -> int:
     p_tr.set_defaults(func=cmd_translate)
 
     p_serve = sub.add_parser("serve", help="open the web interface")
-    p_serve.add_argument("--host", default="127.0.0.1",
-                         help="127.0.0.1 (default) keeps it on this machine; "
-                              "0.0.0.0 lets the rest of your network reach it")
-    p_serve.add_argument("-p", "--port", default=8765)
-    p_serve.add_argument("--https", action="store_true",
-                         help="serve over HTTPS with a self-signed certificate, "
-                              "which is what a phone needs before it will open "
-                              "its camera for the page")
+    p_serve.add_argument("--host", default="0.0.0.0",
+                         help="0.0.0.0 (default) lets phones on this network "
+                              "reach it; use --local to keep it on this machine")
+    p_serve.add_argument("-p", "--port", default=8765,
+                         help="the plain address, for the computer (default 8765)")
+    p_serve.add_argument("--https-port", default=None,
+                         help="the secure address, for phone cameras "
+                              "(default: one above the plain port)")
+    p_serve.add_argument("--no-https", action="store_true",
+                         help="skip the secure address; phone cameras will not work")
+    p_serve.add_argument("--local", action="store_true",
+                         help="this machine only, nothing on the network")
     p_serve.set_defaults(func=cmd_serve)
 
     p_cv = sub.add_parser("compare-vision",

@@ -8,13 +8,14 @@ export PYTHONPATH := src
 start:
 	@./start
 
-# Same, but reachable from a phone so pages can be photographed straight in.
+# Kept because it was documented; ./start does this now.
 phone:
-	@./start --phone
+	@./start
 
 help:
 	@echo "./start        set up if needed, then open the website. Start here."
-	@echo "./start --phone  also let phones on this network scan pages in"
+	@echo "               phones on this network can scan pages straight in"
+	@echo "./start --local  keep everything on this computer"
 	@echo "make doctor    check this machine against the configured profile"
 	@echo "make all       capture -> restore -> layout -> htr -> adjudicate -> review"
 	@echo "make capture   stage 0: check photographs BEFORE you pack the book away"

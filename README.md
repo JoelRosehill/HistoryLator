@@ -10,25 +10,29 @@ Latvian, with fidelity to the writer rather than fluency as the goal.
 ```
 
 That is the whole thing. It sets itself up the first time, which takes about a
-minute, and from then on opens in a second. Your browser opens on
-`http://localhost:8765` and everything below can be done from there: making a
-book, adding photographs of its pages, scanning them, checking the German
-against the handwriting, and reading the Latvian beside it.
+minute, and from then on opens in a second. It prints two addresses:
+
+```
+  On this computer     http://localhost:8765
+  On a phone           https://192.168.1.42:8766/scan
+```
+
+The computer address does everything: making a book, adding photographs,
+scanning them, checking the German against the handwriting, and reading the
+Latvian beside it. The phone address photographs pages straight into the same
+queue. They are the same running program, so a page shot on the phone appears
+on the computer while it is still being cleaned.
 
 Nothing you type in it is ever lost. Close the tab, close the browser, pull the
 plug: it is already saved. See docs/web-interface.md.
 
-To photograph pages with a phone:
+On the phone, frame a page, press the button, and it is on the machine and
+already being cleaned before you take the next one. The phone warns once about
+the certificate, because the machine signed it itself; continue past it. On the
+computer, **Watch it work** shows every page moving through the layers, painted
+in line by line as it is read. See docs/scanning.md and docs/live-view.md.
 
-```
-./start --phone
-```
-
-Open the second address it prints on the phone and add `/scan`. Frame a page,
-press the button, and it is on the machine and already being cleaned before you
-take the next one. On the computer, **Watch it work** shows every page moving
-through the layers, painted in line by line as it is read.
-See docs/scanning.md and docs/live-view.md.
+`./start --local` keeps everything on this computer and nothing on the network.
 
 Two things still happen at the command line, because both are long jobs that
 want a GPU rather than a browser tab:

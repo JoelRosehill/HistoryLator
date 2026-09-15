@@ -1,26 +1,49 @@
 # Photographing pages with a phone
 
 ```
-./start --phone
+./start
 ```
 
-It prints two addresses. Open the second one on the phone, add `/scan`, and
-photograph pages. Each picture is on the machine and being cleaned before the
-next one is taken. Nothing to name, nothing to transfer afterwards.
+It prints two addresses. Open the second one on the phone and photograph
+pages. Each picture is on the machine and being cleaned before the next one is
+taken. Nothing to name, nothing to transfer afterwards.
+
+## Why there are two addresses
+
+They are two doors into one running program, and they share everything: one
+queue, one set of books, one pipeline. A page shot on the phone shows up on the
+computer while it is still being cleaned.
+
+The computer gets plain HTTP, because the browser is on the same machine and a
+certificate there would only add a warning to click through.
+
+The phone gets HTTPS, because it has no choice. **A phone browser will not give
+a web page the camera unless the page arrived over HTTPS**, or came from
+localhost, and a phone reaching this machine across the house is neither.
 
 ## The certificate warning is expected
 
-A phone browser will not give a web page the camera unless the page arrived
-over HTTPS, or from localhost. A phone reaching this server across the house is
-neither, so `--phone` serves over HTTPS using a certificate the server makes
-for itself the first time.
+The certificate is made by this machine, for this machine, the first time it
+starts. Nobody else vouched for it, so the phone warns once. Continue past it.
+The alternative is buying a certificate for a server that only exists on your
+own network.
 
-Self-signed means the phone will warn once, because nobody vouched for that
-certificate but the machine that made it. Continue past it. The alternative is
-buying a certificate for a server that only exists on your own network.
+It is remade if the machine's address changes, which home networks do by lease.
+A certificate that no longer names the current address still works, but the
+warning it shows is worse and easy to mistake for something being wrong.
 
-Without `--phone`, the scanning page still works. It hands over to the phone's
-own camera app instead, which always works and loses the framing grid.
+If the certificate cannot be made at all, the scanning page still works: it
+hands over to the phone's own camera app, which always works and loses the
+framing grid.
+
+## Keeping it off the network
+
+```
+./start --local
+```
+
+Nothing but this computer can reach it. Phones included, so scanning stops
+working.
 
 ## The screen
 

@@ -8,20 +8,22 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 PORT="${PORT:-8765}"
-HOST="${HOST:-127.0.0.1}"
 VENV=".venv"
-HTTPS=""
+EXTRA=""
 OPEN=1
 
-# ./start --phone  makes this reachable from a phone on the same network, over
-# HTTPS, because a phone browser will not give a page the camera otherwise.
+# Both addresses come up together: the plain one for this computer and the
+# secure one for phones, which will not open their camera for a page that did
+# not arrive securely. Starting one without the other was a false choice;
+# photographing pages and checking them happen at the same time.
 for arg in "$@"; do
   case "$arg" in
-    --phone) HOST="0.0.0.0"; HTTPS="--https"; OPEN=0 ;;
+    --local)   EXTRA="$EXTRA --local"; ;;
     --no-open) OPEN=0 ;;
+    --phone)   ;;   # what it used to take; everything it did is now the default
     -h|--help)
-      echo "./start           open the website on this computer"
-      echo "./start --phone   also let phones on this network reach it, for scanning"
+      echo "./start           open the website, and let phones on this network scan into it"
+      echo "./start --local   this computer only, nothing on the network"
       exit 0 ;;
   esac
 done
@@ -61,4 +63,4 @@ if [ "$OPEN" = "1" ]; then
     done ) &
 fi
 
-exec python -m historylator.cli serve --host "$HOST" --port "$PORT" $HTTPS
+exec python -m historylator.cli serve --port "$PORT" $EXTRA

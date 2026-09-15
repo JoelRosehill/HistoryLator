@@ -539,3 +539,117 @@ def test_a_finished_page_stays_on_the_wall_for_a_moment(live) -> None:
     order = [row["page"] for row in pipeline.snapshot()["showing"]]
     assert order.index("p0001") < order.index("p0002"), "a just-finished page fell off"
     assert order[-1] == "p0002", "a long-finished page is still taking a slot"
+
+
+# --- both ways in at once --------------------------------------------------
+#
+# Plain HTTP for the computer, where the browser is on the same machine and a
+# certificate would only add a warning to click through. HTTPS for the phone,
+# where there is no choice: a phone browser will not open its camera for a page
+# that did not arrive securely. Starting one without the other was a false
+# choice, because photographing pages and checking them happen at the same
+# time, by the same person, on two devices.
+
+
+def test_a_certificate_is_made_and_names_this_machine(tmp_path) -> None:
+    pair = server.ensure_certificate(tmp_path / "certificate")
+    if pair is None:
+        pytest.skip("openssl is not available")
+    certificate, key = pair
+
+    assert certificate.is_file() and key.is_file()
+    assert server.certificate_covers(certificate, ["localhost", "127.0.0.1"])
+    assert oct(key.stat().st_mode)[-3:] == "600", "the private key is readable by others"
+
+
+def test_an_existing_certificate_is_reused(tmp_path) -> None:
+    first = server.ensure_certificate(tmp_path / "certificate")
+    if first is None:
+        pytest.skip("openssl is not available")
+    stamp = first[0].stat().st_mtime_ns
+
+    second = server.ensure_certificate(tmp_path / "certificate")
+    assert second[0].stat().st_mtime_ns == stamp, "the certificate was remade for nothing"
+
+
+def test_a_certificate_that_no_longer_names_this_machine_is_replaced(tmp_path) -> None:
+    """Home networks hand out addresses by lease, so the one this machine had
+    when the certificate was made may not be the one it has today."""
+    pair = server.ensure_certificate(tmp_path / "certificate")
+    if pair is None:
+        pytest.skip("openssl is not available")
+
+    assert not server.certificate_covers(pair[0], ["203.0.113.9"])
+    assert server.certificate_covers(pair[0], ["127.0.0.1"])
+
+
+def test_starting_opens_both_ways_in_by_default(monkeypatch) -> None:
+    from historylator import cli
+
+    seen = {}
+    monkeypatch.setattr("historylator.server.serve",
+                        lambda **kwargs: seen.update(kwargs))
+    cli.main(["serve", "--port", "9100"])
+
+    assert seen["host"] == "0.0.0.0", "phones cannot reach it"
+    assert seen["port"] == 9100
+    assert seen["https_port"] is None, "the secure address was not left to default"
+
+
+def test_local_keeps_it_off_the_network(monkeypatch) -> None:
+    from historylator import cli
+
+    seen = {}
+    monkeypatch.setattr("historylator.server.serve",
+                        lambda **kwargs: seen.update(kwargs))
+    cli.main(["serve", "--local"])
+    assert seen["host"] == "127.0.0.1"
+
+
+def test_the_secure_address_can_be_turned_off(monkeypatch) -> None:
+    from historylator import cli
+
+    seen = {}
+    monkeypatch.setattr("historylator.server.serve",
+                        lambda **kwargs: seen.update(kwargs))
+    cli.main(["serve", "--no-https"])
+    assert seen["https_port"] == 0
+
+
+def test_the_launcher_is_valid_shell_and_defines_what_it_calls() -> None:
+    """A missing helper is not a syntax error, so `bash -n` does not catch it.
+
+    This is here because an edit removed the function that prints the setup
+    messages and left three calls to it behind. The script parsed fine and
+    died on the first run from a clean checkout, which is the one run where
+    nobody has anything working yet to fall back on.
+    """
+    import re
+    import subprocess
+
+    script = ROOT / "start"
+    assert script.is_file() and script.stat().st_mode & 0o111, "start is not executable"
+
+    subprocess.run(["bash", "-n", str(script)], check=True, capture_output=True)
+
+    text = script.read_text(encoding="utf-8")
+    defined = set(re.findall(r"^(\w+)\s*\(\)\s*\{", text, re.MULTILINE))
+    called = set(re.findall(r"^\s*(\w+)\s+\"", text, re.MULTILINE))
+    known = {
+        # shell keywords the pattern also matches
+        "case", "if", "while", "for", "until", "return", "export", "local",
+        "eval", "set", "shift", "exit", "trap", "read", "test",
+        # commands the script actually runs
+        "echo", "exec", "source", "command", "printf", "pip", "cd", "touch",
+    }
+    missing = called - defined - known
+    assert not missing, f"the script calls {missing} and defines none of them"
+
+
+def test_the_launcher_answers_help_without_starting_anything() -> None:
+    import subprocess
+
+    result = subprocess.run([str(ROOT / "start"), "--help"],
+                            capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0
+    assert "--local" in result.stdout

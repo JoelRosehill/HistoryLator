@@ -21,6 +21,7 @@ import socket
 import ssl
 import subprocess
 import threading
+import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -438,8 +439,26 @@ class Handler(BaseHTTPRequestHandler):
                    {"Cache-Control": "no-cache"})
 
 
+def certificate_covers(certificate: Path, addresses: list[str]) -> bool:
+    """Whether this certificate still names the addresses the machine has.
+
+    Home networks hand out addresses by lease, so the one this machine had when
+    the certificate was made may not be the one it has today. A certificate
+    that does not name the current address still works, because it is
+    self-signed and the phone has to be told to continue anyway, but the
+    warning it shows is worse and easy to mistake for something being wrong.
+    """
+    try:
+        text = subprocess.run(
+            ["openssl", "x509", "-in", str(certificate), "-noout", "-text"],
+            capture_output=True, text=True, timeout=30, check=True).stdout
+    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        return True        # cannot tell; do not throw away a working certificate
+    return all(address in text for address in addresses)
+
+
 def ensure_certificate(directory: Path) -> tuple[Path, Path] | None:
-    """A self-signed certificate, made once and kept.
+    """A self-signed certificate, made once and remade when the address moves.
 
     Needed for one reason: a phone browser will not give a page the camera
     unless the page came over HTTPS, or from localhost. A phone reaching this
@@ -452,13 +471,14 @@ def ensure_certificate(directory: Path) -> tuple[Path, Path] | None:
     """
     certificate = directory / "server.pem"
     key = directory / "server.key"
-    if certificate.exists() and key.exists():
+    addresses = [a.split("//")[1].split(":")[0] for a in local_addresses(0)]
+    addresses = [a for a in dict.fromkeys(addresses + ["localhost", "127.0.0.1"])]
+
+    if certificate.exists() and key.exists() and certificate_covers(certificate, addresses):
         return certificate, key
 
     directory.mkdir(parents=True, exist_ok=True)
-    addresses = [a.split("//")[1].split(":")[0] for a in local_addresses(0)]
-    alt = ",".join(f"IP:{a}" if a[0].isdigit() else f"DNS:{a}"
-                   for a in dict.fromkeys(addresses + ["localhost", "127.0.0.1"]))
+    alt = ",".join(f"IP:{a}" if a[0].isdigit() else f"DNS:{a}" for a in addresses)
     try:
         subprocess.run(
             ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
@@ -486,57 +506,84 @@ def local_addresses(port: int) -> list[str]:
     return urls
 
 
-def serve(host: str = "127.0.0.1", port: int = 8765, https: bool = False) -> None:
-    projects.PROJECTS_DIR.mkdir(parents=True, exist_ok=True)
-    try:
-        httpd = ThreadingHTTPServer((host, port), Handler)
-    except OSError as exc:
-        # The commonest way this fails is the friendliest to explain: it is
-        # already running in another window.
-        raise SystemExit(
-            f"Could not start on port {port}: {exc.strerror or exc}.\n"
-            f"It may already be running. Open http://localhost:{port} to check,\n"
-            f"or start this one on another port:  make serve PORT={port + 1}"
-        ) from exc
-    httpd.daemon_threads = True
+def serve(host: str = "0.0.0.0", port: int = 8765,
+          https_port: int | None = None) -> None:
+    """Start every way in at once.
 
-    scheme = "http"
-    if https:
-        pair = ensure_certificate(PROJECT_ROOT / "config" / "certificate")
-        if pair is None:
-            print("Could not make a certificate, so this is plain HTTP and "
-                  "phone cameras will not work. Is openssl installed?")
-        else:
+    Two listeners over the same running program, so they share one queue, one
+    set of books and one pipeline. Plain HTTP for the computer, where the
+    browser is on the same machine and a certificate would only add a warning
+    to click through. HTTPS for the phone, where there is no choice: a phone
+    browser will not open its camera for a page that did not arrive securely.
+
+    Starting one and not the other was the old behaviour and it was a false
+    choice. Photographing pages and checking them happen at the same time, by
+    the same person, on two devices.
+    """
+    projects.PROJECTS_DIR.mkdir(parents=True, exist_ok=True)
+    https_port = https_port if https_port is not None else port + 1
+
+    listeners: list[tuple[str, int, ThreadingHTTPServer]] = []
+
+    def listen(bind_port: int, secure: bool) -> ThreadingHTTPServer | None:
+        try:
+            httpd = ThreadingHTTPServer((host, bind_port), Handler)
+        except OSError as exc:
+            raise SystemExit(
+                f"Could not start on port {bind_port}: {exc.strerror or exc}.\n"
+                f"It may already be running. Open http://localhost:{port} to "
+                f"check, or start on another port:  make start PORT={port + 10}"
+            ) from exc
+        httpd.daemon_threads = True
+        if secure:
+            pair = ensure_certificate(PROJECT_ROOT / "config" / "certificate")
+            if pair is None:
+                httpd.server_close()
+                return None
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             context.load_cert_chain(*pair)
             httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
-            scheme = "https"
+        listeners.append(("https" if secure else "http", bind_port, httpd))
+        return httpd
 
-    print(f"HistoryLator is running.\n")
-    urls = (local_addresses(port) if host != "127.0.0.1"
-            else [f"http://localhost:{port}"])
-    urls = [u.replace("http://", f"{scheme}://") for u in urls]
-    for url in urls:
-        print(f"    {url}")
-    if host != "127.0.0.1" and len(urls) > 1:
-        print(f"\n  On a phone, open {urls[-1]}/scan to photograph pages.")
-        if scheme == "http":
-            print("  The camera will not open over plain HTTP. Start with "
-                  "`./start --phone` for that.")
-        else:
-            print("  The certificate is self-signed, so the phone will warn "
-                  "once. Continue past it.")
+    listen(port, secure=False)
+    if https_port and not listen(https_port, secure=True):
+        print("Could not make a certificate, so phones will not be able to use "
+              "their camera here. Is openssl installed?\n")
+
+    for _, _, httpd in listeners:
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+
+    reachable = host not in ("127.0.0.1", "localhost")
+    addresses = local_addresses(port) if reachable else [f"http://localhost:{port}"]
+    lan = [a for a in addresses if "localhost" not in a]
+
+    print("HistoryLator is running.\n")
+    print(f"  On this computer     http://localhost:{port}")
+    secure_port = next((p for scheme, p, _ in listeners if scheme == "https"), None)
+    if reachable and lan and secure_port:
+        host_only = lan[0].split("//")[1].split(":")[0]
+        print(f"  On a phone           https://{host_only}:{secure_port}/scan")
+        print("                       Self-signed, so the phone warns once. "
+              "Continue past it.")
+    elif reachable and lan:
+        print(f"  On your network      {lan[0]}")
+
     print(f"\nBooks are in {projects.PROJECTS_DIR}")
-    if host not in ("127.0.0.1", "localhost"):
+    if reachable:
         print(
-            "\n  This is reachable from your network. There is no password on it.\n"
-            "  Anyone who can reach this address can read and change the book.\n"
-            "  Do not forward this port to the internet."
+            "\n  Anyone who can reach these addresses can read and change the "
+            "book.\n  There is no password. Do not forward these ports to the "
+            "internet."
         )
     print("\nPress Ctrl-C to stop.")
+
     try:
-        httpd.serve_forever()
+        while True:
+            time.sleep(3600)
     except KeyboardInterrupt:
         print("\nStopped. Everything typed was already saved.")
     finally:
-        httpd.server_close()
+        for _, _, httpd in listeners:
+            httpd.shutdown()
+            httpd.server_close()
