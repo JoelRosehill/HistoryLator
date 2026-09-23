@@ -172,17 +172,33 @@ def cmd_htr(args: argparse.Namespace) -> int:
     print(f"engines: {' -> '.join(order)} (loaded one at a time)")
 
     failures = 0
+    unread: list[str] = []
     for manifest in manifests:
         readings = transcribe_page(manifest, htr_dir, order, cfg, force=args.force)
         got = {name: len(lines) for name, lines in readings.readings.items()}
-        print(f"{readings.page}: {got}")
+        print(f"{readings.page}: {got or 'nothing read'}")
         for error in readings.errors[:5]:
             print(f"    ! {error}")
         failures += len(readings.errors)
+        if not readings.readings:
+            unread.append(readings.page)
 
-    print(f"\n{len(manifests)} page(s) transcribed -> {htr_dir}")
+    done = len(manifests) - len(unread)
+    print(f"\n{done} of {len(manifests)} page(s) transcribed -> {htr_dir}")
     if failures:
-        print(f"{failures} engine error(s); adjudication will use what succeeded.")
+        print(f"{failures} engine error(s).")
+
+    # Exiting 0 here is what let a run with no models installed report
+    # success over blank output. A page no engine could read is a failed
+    # page, and `make htr` has to say so loudly enough to stop a batch.
+    if unread:
+        print(
+            f"\n{len(unread)} page(s) could not be read by any engine: "
+            f"{', '.join(unread[:8])}{' ...' if len(unread) > 8 else ''}\n"
+            "Nothing was written for them and adjudication would produce "
+            "blank pages. Run `make doctor` to see what is missing.",
+            file=sys.stderr)
+        return 1
     return 0
 
 
@@ -221,6 +237,7 @@ def cmd_adjudicate(args: argparse.Namespace) -> int:
 
 
 def cmd_ingest(args: argparse.Namespace) -> int:
+    from .holdout import resolve
     from .ingest import count_groundtruth, ingest_review
 
     answers = Path(args.answers)
@@ -228,15 +245,31 @@ def cmd_ingest(args: argparse.Namespace) -> int:
         print(f"no such review file: {answers}", file=sys.stderr)
         return 1
 
+    root = data_root(args)
+    verified_dir = Path(args.output or root / "05_verified")
+
+    # Resolved from where the verified text is actually going, not from the
+    # default data root. Passing explicit paths used to leave the holdout
+    # looking in the wrong book, find nothing, and write training pairs for a
+    # page that was supposed to be protected. The guard failed silently,
+    # which is the one way this guard must never fail.
+    held_out, reason = resolve(verified_dir.parent)
+    if held_out:
+        print(f"held out ({reason}): {', '.join(held_out)}")
+    else:
+        # Said out loud, because it means nothing here is being protected.
+        print(f"no held-out pages ({reason})")
+
     groundtruth = Path(args.groundtruth or PROJECT_ROOT / "groundtruth")
     try:
         result = ingest_review(
             answers,
-            Path(args.consensus or data_root(args) / "04_consensus"),
-            Path(args.output or data_root(args) / "05_verified"),
+            Path(args.consensus or root / "04_consensus"),
+            verified_dir,
             groundtruth,
-            Path(args.layout or data_root(args) / "02_layout"),
+            Path(args.layout or root / "02_layout"),
             force=args.force,
+            held_out=held_out,
         )
     except (FileNotFoundError, FileExistsError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
@@ -481,13 +514,20 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
 def cmd_evaluate(args: argparse.Namespace) -> int:
     from .evaluate import compare, evaluate, write_scores
+    from .holdout import resolve
 
     scores_path = Path(args.output or PROJECT_ROOT / "models" / "scores.json")
+    root = data_root(args)
+    verified_dir = Path(args.verified or root / "05_verified")
+    held_out, reason = resolve(verified_dir.parent)
+    if held_out:
+        print(f"scoring held-out pages ({reason}): {', '.join(held_out)}\n")
     deltas = []
     result = evaluate(
-        Path(args.verified or data_root(args) / "05_verified"),
-        Path(args.consensus or data_root(args) / "04_consensus"),
+        verified_dir,
+        Path(args.consensus or root / "04_consensus"),
         Path(args.groundtruth or PROJECT_ROOT / "groundtruth"),
+        holdout=held_out or None,
     )
     if result.scores:
         deltas = compare(result, scores_path)
@@ -508,13 +548,51 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
 
 
 
-def cmd_doctor(args: argparse.Namespace) -> int:
-    """Check the machine against the configured profile, before a long run."""
-    from .hardware import check, format_report
+def cmd_fetch_models(args: argparse.Namespace) -> int:
+    """Download the model weights, so a first run is not a blank book."""
+    from .fetch import fetch_all
 
-    report = check(project())
+    state = {"last": -1}
+
+    def on_progress(got: int, total: int) -> None:
+        percent = int(got * 100 / total) if total else 0
+        if percent >= state["last"] + 5:
+            state["last"] = percent
+            print(f"\r    {percent:3d}%  {got / 1e6:6.1f} / {total / 1e6:.1f} MB",
+                  end="", flush=True)
+
+    def on_message(text: str) -> None:
+        print(f"\n  {text}" if state["last"] >= 0 else f"  {text}")
+        state["last"] = -1
+
+    print("Models")
+    failures = fetch_all(on_progress=on_progress, on_message=on_message)
+    if failures:
+        print("\nCould not fetch:", file=sys.stderr)
+        for failure in failures:
+            print(f"  {failure}", file=sys.stderr)
+        return 1
+    print("\nAll models present.")
+    return 0
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    """Check the machine against the configured profile, before a long run.
+
+    Two questions, asked separately because they fail differently. Is this
+    card big enough for these models, and are those models actually here.
+    The second used not to be asked at all, which is how a machine with no
+    weights and no vision server reported "No problems found".
+    """
+    from .hardware import check, format_readiness, format_report, readiness
+
+    cfg = project()
+    report = check(cfg)
     print(format_report(report))
-    return 0 if report.ok else 1
+
+    notes, problems = readiness(cfg)
+    print(format_readiness(notes, problems))
+    return 0 if (report.ok and not problems) else 1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -523,6 +601,9 @@ def main(argv: list[str] | None = None) -> int:
 
     p_doc = sub.add_parser("doctor", help="check this machine against the profile")
     p_doc.set_defaults(func=cmd_doctor)
+
+    p_fetch = sub.add_parser("fetch-models", help="download the model weights")
+    p_fetch.set_defaults(func=cmd_fetch_models)
 
     p_capture = sub.add_parser("capture", help="stage 0: check photographs before you stop shooting")
     p_capture.add_argument("-i", "--input", help="default data/00_raw")
@@ -619,7 +700,7 @@ def main(argv: list[str] | None = None) -> int:
     # Every stage can be pointed at a book made through the website. Without
     # it they work on the repository's own data/, as they always have.
     for name, sub_parser in sub.choices.items():
-        if name in ("serve", "doctor"):
+        if name in ("serve", "doctor", "fetch-models"):
             continue
         sub_parser.add_argument(
             "--book", default=None,

@@ -36,6 +36,34 @@ in line by line as it is read. See docs/scanning.md and docs/live-view.md.
 
 `./start --local` keeps everything on this computer and nothing on the network.
 
+## What reading the handwriting needs
+
+Photographing, cleaning and reviewing pages need nothing but the above.
+Actually *reading* the handwriting needs two models, and until both are in
+place the recogniser produces no text at all.
+
+`./start` downloads the small one for you and then tells you what is still
+missing. You can ask the same question any time:
+
+```
+make doctor
+```
+
+It answers in two parts. Whether this card is big enough for these models, and
+whether the models are actually here. The second part used not to be asked,
+which is how a machine with no weights, no packages and no vision server
+reported "No problems found" and then transcribed a book into blank pages.
+
+| What | How |
+| --- | --- |
+| Kraken recogniser, 16 MB | `make fetch-models`, and `./start` does it |
+| Kraken and the API client | `pip install -e '.[htr]'` on the GPU machine |
+| The vision model | served by vLLM; see docs/vision-models.md |
+
+Photograph the book before any of this is ready if you like. The photographs
+are the irreplaceable part and nothing else depends on the order: pages wait
+in the queue, and transcription picks them up whenever the models arrive.
+
 Two things still happen at the command line, because both are long jobs that
 want a GPU rather than a browser tab:
 

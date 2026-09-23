@@ -53,6 +53,24 @@ if [ ! -f "$STAMP" ] || [ pyproject.toml -nt "$STAMP" ]; then
   touch "$STAMP"
 fi
 
+# The weights, once. 16 MB from Zenodo, skipped when already here. Without
+# this the recogniser has no model, every line comes back empty, and the run
+# used to call that a transcribed page.
+python -m historylator.cli fetch-models || {
+  echo "Could not download the models. The website still works for" >&2
+  echo "photographing and reading pages; transcription will not." >&2
+}
+
+# Say what is still missing before a book is photographed rather than after.
+# Never fatal: the website is useful for capture and review on a machine that
+# will never run a model.
+if ! python -m historylator.cli doctor > "$VENV/doctor.txt" 2>&1; then
+  say "Some things transcription needs are missing"
+  sed -n '/^Models and services/,$p' "$VENV/doctor.txt" | sed 's/^/  /'
+  printf '\n  The website still works. Photograph pages now, transcribe once\n'
+  printf '  the above is resolved: nothing is lost by scanning first.\n'
+fi
+
 if [ "$OPEN" = "1" ]; then
   URL="http://localhost:$PORT"
   say "Opening $URL"

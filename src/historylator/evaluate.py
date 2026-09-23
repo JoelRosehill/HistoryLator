@@ -156,9 +156,10 @@ def evaluate(
 
     if not result.scores and not wanted:
         result.warnings.append(
-            "no held-out pages. Set train.holdout in config/project.yaml to a "
-            "list of pages that will never be trained on, or every number this "
-            "reports will be meaningless."
+            "no held-out pages, so there is nothing here that can be scored "
+            "honestly. Five are chosen automatically once about 20 pages have "
+            "been photographed; until then, or if you would rather pick them "
+            "yourself, name them in train.holdout in config/project.yaml."
         )
     return result
 

@@ -133,6 +133,119 @@ def _model_sections(cfg: dict) -> list[dict]:
     return sections
 
 
+def _importable(module: str) -> bool:
+    import importlib.util
+
+    try:
+        return importlib.util.find_spec(module) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def _endpoint_is_up(base_url: str, timeout: float = 2.0) -> bool:
+    """Whether something answers at this endpoint's /models."""
+    import urllib.error
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(
+                f"{base_url.rstrip('/')}/models", timeout=timeout) as response:
+            return 200 <= response.status < 500
+    except urllib.error.HTTPError as exc:
+        return exc.code < 500      # answered, even if it refused
+    except Exception:
+        return False
+
+
+def readiness(cfg: dict) -> tuple[list[str], list[str]]:
+    """Whether the software and weights each configured engine needs are here.
+
+    Separate from the hardware check because these fail differently. A card
+    too small refuses at load, loudly. A missing model file or an unstarted
+    server produces *nothing*, page after page, and until the transcription
+    stage learned to treat an all-blank reading as a failure, those pages were
+    reported as transcribed.
+
+    This is the check to run before photographing a book, because it is the
+    one that answers "will tomorrow's run produce anything at all".
+    """
+    import os
+
+    from .config import PROJECT_ROOT
+
+    notes: list[str] = []
+    problems: list[str] = []
+
+    htr = cfg.get("htr", {}) or {}
+    for name in htr.get("engines", []) or []:
+        settings = htr.get(name, {}) or {}
+        kind = settings.get("type", name)
+
+        if kind == "replay":
+            # The trap this check exists for. A replay engine returns a
+            # recorded file regardless of what is on the page, so a book
+            # configured this way "transcribes" every page as the fixture and
+            # looks perfect doing it.
+            problems.append(
+                f"engine {name!r} is set to replay {settings.get('source')!r}. "
+                "That returns recorded text whatever the photograph shows. It "
+                "is for testing without a GPU, never for a real book."
+            )
+            continue
+
+        if kind == "kraken":
+            if not _importable("kraken"):
+                problems.append(
+                    "engine 'kraken' needs the kraken package, which is not "
+                    "installed. Run: pip install -e '.[htr]'"
+                )
+            base = settings.get("base_model")
+            found = [path for path in (settings.get("finetuned_model"), base)
+                     if path and (PROJECT_ROOT / path).exists()]
+            if found:
+                notes.append(f"kraken model present: {found[0]}")
+            else:
+                problems.append(
+                    f"no kraken model on disk (expected {base}). "
+                    "Run `make fetch-models` to download it."
+                )
+
+        elif kind == "vlm":
+            if not _importable("openai"):
+                problems.append(
+                    "engine 'vlm' needs the openai package to reach the vision "
+                    "server, and it is not installed. Run: pip install -e '.[htr]'"
+                )
+            base_url = settings.get("base_url", "")
+            if base_url and not _endpoint_is_up(base_url):
+                problems.append(
+                    f"nothing is answering at {base_url}, so engine 'vlm' would "
+                    "read no lines. Start the vision server before a run."
+                )
+            elif base_url:
+                notes.append(f"vision server answering at {base_url}")
+
+        elif kind == "api":
+            key_env = settings.get("api_key_env", "")
+            if key_env and not os.environ.get(key_env):
+                notes.append(
+                    f"{key_env} is not set, so the remote tiebreak engine is "
+                    "off. Lines the two local engines dispute stay unresolved "
+                    "for you rather than being decided."
+                )
+
+    for stage in ("draft", "check"):
+        settings = (cfg.get("translate", {}) or {}).get(stage, {}) or {}
+        key_env = settings.get("api_key_env", "")
+        if key_env and not os.environ.get(key_env):
+            problems.append(
+                f"translation stage {stage!r} needs {key_env}, which is not set. "
+                "Export it before running `make translate`."
+            )
+
+    return notes, problems
+
+
 def check(cfg: dict) -> Report:
     """Compare the configured profile against the machine it will run on."""
     report = Report(gpu=detect_gpu(), ram_gb=detect_ram_gb())
@@ -218,4 +331,22 @@ def format_report(report: Report) -> str:
     else:
         lines.append("")
         lines.append("  No problems found.")
+    return "\n".join(lines)
+
+
+def format_readiness(notes: list[str], problems: list[str]) -> str:
+    """Kept separate from the hardware report because they answer different
+    questions. A card too small is a permanent fact about this machine; a
+    model not downloaded is a thing to go and do."""
+    lines = ["", "Models and services", "=" * 19]
+    lines.extend(f"  {note}" for note in notes)
+    if problems:
+        lines.append("")
+        lines.extend(f"  MISSING: {problem}" for problem in problems)
+        lines.append("")
+        lines.append("  Until these are resolved a run produces no text. "
+                     "Nothing will be written and nothing will be lost.")
+    else:
+        lines.append("")
+        lines.append("  Everything the configured engines need is here.")
     return "\n".join(lines)

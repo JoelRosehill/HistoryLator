@@ -139,6 +139,20 @@ def transcribe_page(
             # at once is an allocation failure, not a slowdown.
             del engine
 
+        # An engine that gave back nothing but blanks did not read the page,
+        # whatever it reported. Storing that as a reading is how a run with no
+        # model installed still printed "35 lines" and cached the emptiness,
+        # so the next run read the cache and never retried. The page then
+        # carried on through adjudication and arrived at the reviewer as a
+        # blank page rather than as a failure.
+        if not any(text.strip() for text in lines.values()):
+            result.errors.append(
+                f"{name} read no text at all on {len(lines)} line(s); "
+                "treating the engine as unavailable rather than as agreeing "
+                "that the page is empty"
+            )
+            continue
+
         result.readings[name] = lines
         write_cached(htr_dir, page, name, lines)
 

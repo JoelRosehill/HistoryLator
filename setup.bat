@@ -99,7 +99,33 @@ if not "!NOW!"=="!THEN!" (
   > "%STAMP%" echo !NOW!
 )
 
-REM --- 4. Off we go ---------------------------------------------------------
+REM --- 4. The model weights, once -------------------------------------------
+REM  16 MB from Zenodo, skipped when already here. Without it the recogniser
+REM  has no model and every line comes back empty.
+"%VPY%" -m historylator.cli fetch-models
+if errorlevel 1 (
+  echo.
+  echo   Could not download the models. The website still works for
+  echo   photographing and reading pages; transcription will not.
+  echo.
+)
+
+REM --- 5. Say what is still missing, before a book is photographed ----------
+REM  Never fatal. Capture and review are useful on a machine that will never
+REM  run a model, and nothing is lost by photographing first.
+"%VPY%" -m historylator.cli doctor > "%VENV%\doctor.txt" 2>&1
+if errorlevel 1 (
+  echo.
+  echo   Some things transcription needs are missing:
+  echo.
+  type "%VENV%\doctor.txt"
+  echo.
+  echo   The website still works. Photograph pages now and transcribe
+  echo   later; nothing is lost by scanning first.
+  echo.
+)
+
+REM --- 6. Off we go ---------------------------------------------------------
 echo.
 echo   Starting. Your browser will open in a moment.
 echo.

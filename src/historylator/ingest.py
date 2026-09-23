@@ -149,8 +149,18 @@ def ingest_review(
     groundtruth_dir: Path,
     layout_dir: Path,
     force: bool = False,
+    held_out: list[str] | None = None,
 ) -> IngestResult:
-    """Apply one review file and write the verified page plus training pairs."""
+    """Apply one review file and write the verified page plus training pairs.
+
+    A page in `held_out` gets its verified text like any other and no training
+    pairs at all. That is the whole holdout mechanism: the corrections are
+    kept, so there is something to score against, and withheld from training,
+    so the score is not measuring memorisation. It is enforced here because
+    here is the only place training pairs are written, and the failure is
+    silent and irreversible: once a page is in `groundtruth/` it can never
+    honestly be scored again.
+    """
     page, answers = load_answers(answers_path)
 
     consensus_path = consensus_dir / f"{page}.json"
@@ -180,6 +190,14 @@ def ingest_review(
     consensus_path.write_text(
         json.dumps(consensus, indent=2, ensure_ascii=False), encoding="utf-8"
     )
+
+    if page in set(held_out or []):
+        result.warnings.append(
+            f"{page} is a held-out page: verified text written, no training "
+            "pairs. It stays unseen by training so it can be scored honestly."
+        )
+        log.info("%s: held out, no training pairs written", page)
+        return result
 
     pairs = training_pairs(consensus, layout_dir)
     groundtruth_dir.mkdir(parents=True, exist_ok=True)
