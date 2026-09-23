@@ -12,6 +12,10 @@ dependencies = [
     "opencv-python-headless>=4.9",
     "pillow>=10.0",
     "pyyaml>=6.0",
+    # Makes the HTTPS certificate the phone camera needs, with no external
+    # program. Windows has no openssl, and asking somebody to install one
+    # before they can photograph a page would sink the whole thing.
+    "cryptography>=41",
 ]
 
 [project.optional-dependencies]

@@ -449,12 +449,103 @@ def certificate_covers(certificate: Path, addresses: list[str]) -> bool:
     warning it shows is worse and easy to mistake for something being wrong.
     """
     try:
+        from cryptography import x509
+
+        names = x509.load_pem_x509_certificate(certificate.read_bytes()).extensions \
+            .get_extension_for_class(x509.SubjectAlternativeName).value
+        listed = {str(n.value) for n in names}
+        return all(address in listed for address in addresses)
+    except BaseException as exc:      # see _write_certificate
+        if isinstance(exc, (KeyboardInterrupt, SystemExit)):
+            raise
+
+    try:
         text = subprocess.run(
             ["openssl", "x509", "-in", str(certificate), "-noout", "-text"],
             capture_output=True, text=True, timeout=30, check=True).stdout
     except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
         return True        # cannot tell; do not throw away a working certificate
     return all(address in text for address in addresses)
+
+
+def _write_certificate(certificate: Path, key: Path, addresses: list[str]) -> bool:
+    """Make the certificate in Python, with no external program.
+
+    Windows has no openssl, and asking somebody to install one before they can
+    photograph a page would sink the whole thing. This is the same certificate
+    either way; it is only the tool that differs.
+    """
+    try:
+        return _build_certificate(certificate, key, addresses)
+    except BaseException as exc:
+        # BaseException, not Exception, and that is not over-caution. A
+        # cryptography whose compiled half is missing raises pyo3's
+        # PanicException, which derives from BaseException and sails straight
+        # through `except Exception`. That is exactly how this machine's
+        # system Python is installed, so it was not a hypothetical. Interrupts
+        # are put back so Ctrl-C still stops the program.
+        if isinstance(exc, (KeyboardInterrupt, SystemExit)):
+            raise
+        log.warning("could not make a certificate in Python (%s); trying openssl", exc)
+        return False
+
+
+def _build_certificate(certificate: Path, key: Path, addresses: list[str]) -> bool:
+    import datetime
+    import ipaddress
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.x509.oid import NameOID
+
+    private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "HistoryLator")])
+
+    entries: list[x509.GeneralName] = []
+    for address in addresses:
+        try:
+            entries.append(x509.IPAddress(ipaddress.ip_address(address)))
+        except ValueError:
+            entries.append(x509.DNSName(address))
+
+    now = datetime.datetime.now(datetime.timezone.utc)
+    built = (
+        x509.CertificateBuilder()
+        .subject_name(subject)
+        .issuer_name(subject)
+        .public_key(private.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - datetime.timedelta(days=1))
+        .not_valid_after(now + datetime.timedelta(days=3650))
+        .add_extension(x509.SubjectAlternativeName(entries), critical=False)
+        .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+        .sign(private, hashes.SHA256())
+    )
+
+    certificate.write_bytes(built.public_bytes(serialization.Encoding.PEM))
+    key.write_bytes(private.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.TraditionalOpenSSL,
+        encryption_algorithm=serialization.NoEncryption(),
+    ))
+    return True
+
+
+def _write_certificate_with_openssl(certificate: Path, key: Path,
+                                    addresses: list[str]) -> bool:
+    alt = ",".join(f"IP:{a}" if a[0].isdigit() else f"DNS:{a}" for a in addresses)
+    try:
+        subprocess.run(
+            ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+             "-keyout", str(key), "-out", str(certificate), "-days", "3650",
+             "-subj", "/CN=HistoryLator", "-addext", f"subjectAltName={alt}"],
+            check=True, capture_output=True, timeout=60,
+        )
+    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+        log.warning("could not make a certificate with openssl: %s", exc)
+        return False
+    return True
 
 
 def ensure_certificate(directory: Path) -> tuple[Path, Path] | None:
@@ -472,24 +563,19 @@ def ensure_certificate(directory: Path) -> tuple[Path, Path] | None:
     certificate = directory / "server.pem"
     key = directory / "server.key"
     addresses = [a.split("//")[1].split(":")[0] for a in local_addresses(0)]
-    addresses = [a for a in dict.fromkeys(addresses + ["localhost", "127.0.0.1"])]
+    addresses = list(dict.fromkeys(addresses + ["localhost", "127.0.0.1"]))
 
     if certificate.exists() and key.exists() and certificate_covers(certificate, addresses):
         return certificate, key
 
     directory.mkdir(parents=True, exist_ok=True)
-    alt = ",".join(f"IP:{a}" if a[0].isdigit() else f"DNS:{a}" for a in addresses)
+    if not _write_certificate(certificate, key, addresses):
+        if not _write_certificate_with_openssl(certificate, key, addresses):
+            return None
     try:
-        subprocess.run(
-            ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
-             "-keyout", str(key), "-out", str(certificate), "-days", "3650",
-             "-subj", "/CN=HistoryLator", "-addext", f"subjectAltName={alt}"],
-            check=True, capture_output=True, timeout=60,
-        )
-    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
-        log.warning("could not make a certificate: %s", exc)
-        return None
-    key.chmod(0o600)
+        key.chmod(0o600)
+    except OSError:
+        pass        # Windows does not have these permissions to set
     return certificate, key
 
 

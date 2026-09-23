@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -12,9 +13,39 @@ from .config import DATA_DIR, PROJECT_ROOT, project
 from .restore import restore_page
 
 
+def data_root(args: argparse.Namespace) -> Path:
+    """Where this command's stages read and write.
+
+    Without `--book` that is the repository's own `data/`, which is where the
+    single fixture page lives and where these stages have always worked.
+
+    With it, the stages act on a book made through the website, which keeps
+    everything under `projects/<book>/`. They are two different places and
+    nothing joined them: a book photographed on a phone was invisible to
+    `make translate`, which ran happily on the fixture instead and reported
+    success. The book's own settings are loaded too, so a book set up for the
+    offline profile is not translated with the full one's models.
+    """
+    slug = getattr(args, "book", None)
+    if not slug:
+        return DATA_DIR
+
+    from . import projects as projects_module
+
+    book = projects_module.load(slug)
+    if book is None:
+        known = ", ".join(p.slug for p in projects_module.listing()) or "none yet"
+        raise SystemExit(f"no book called {slug!r}. Books here: {known}")
+
+    if book.config_path.exists():
+        os.environ["HISTORYLATOR_CONFIG"] = str(book.config_path)
+        project.cache_clear()
+    return book.data
+
+
 def cmd_restore(args: argparse.Namespace) -> int:
-    src_dir = Path(args.input or DATA_DIR / "00_raw")
-    out_dir = Path(args.output or DATA_DIR / "01_normalized")
+    src_dir = Path(args.input or data_root(args) / "00_raw")
+    out_dir = Path(args.output or data_root(args) / "01_normalized")
     out_dir.mkdir(parents=True, exist_ok=True)
 
     pages = sorted(
@@ -52,8 +83,8 @@ def cmd_restore(args: argparse.Namespace) -> int:
 def cmd_layout(args: argparse.Namespace) -> int:
     from .layout import layout_page, write_lines
 
-    src_dir = Path(args.input or DATA_DIR / "01_normalized")
-    out_dir = Path(args.output or DATA_DIR / "02_layout")
+    src_dir = Path(args.input or data_root(args) / "01_normalized")
+    out_dir = Path(args.output or data_root(args) / "02_layout")
     pages = sorted(p for p in src_dir.glob("*.png"))
     if not pages:
         print(f"no restored pages in {src_dir}; run `make restore` first", file=sys.stderr)
@@ -81,7 +112,7 @@ def cmd_review(args: argparse.Namespace) -> int:
 
     from .review import ReviewItem, write_review
 
-    source = Path(args.input or DATA_DIR / "04_consensus")
+    source = Path(args.input or data_root(args) / "04_consensus")
     queue: list[ReviewItem] = []
     for path in sorted(source.glob("*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -104,7 +135,7 @@ def cmd_review(args: argparse.Namespace) -> int:
 def cmd_capture(args: argparse.Namespace) -> int:
     from .capture import check_session, write_manifest
 
-    src = Path(args.input or DATA_DIR / "00_raw")
+    src = Path(args.input or data_root(args) / "00_raw")
     report = check_session(src, project().get("capture", {}))
     if not report.checks:
         print(f"no photographs in {src}", file=sys.stderr)
@@ -129,8 +160,8 @@ def cmd_capture(args: argparse.Namespace) -> int:
 def cmd_htr(args: argparse.Namespace) -> int:
     from .transcribe import find_manifests, transcribe_page
 
-    layout_dir = Path(args.input or DATA_DIR / "02_layout")
-    htr_dir = Path(args.output or DATA_DIR / "03_htr")
+    layout_dir = Path(args.input or data_root(args) / "02_layout")
+    htr_dir = Path(args.output or data_root(args) / "03_htr")
     manifests = find_manifests(layout_dir)
     if not manifests:
         print(f"no segmented pages in {layout_dir}; run `make layout` first", file=sys.stderr)
@@ -158,9 +189,9 @@ def cmd_htr(args: argparse.Namespace) -> int:
 def cmd_adjudicate(args: argparse.Namespace) -> int:
     from .transcribe import adjudicate_page, estimate_cost, find_manifests
 
-    layout_dir = Path(args.layout or DATA_DIR / "02_layout")
-    htr_dir = Path(args.input or DATA_DIR / "03_htr")
-    out_dir = Path(args.output or DATA_DIR / "04_consensus")
+    layout_dir = Path(args.layout or data_root(args) / "02_layout")
+    htr_dir = Path(args.input or data_root(args) / "03_htr")
+    out_dir = Path(args.output or data_root(args) / "04_consensus")
 
     manifests = find_manifests(layout_dir)
     if not manifests:
@@ -201,10 +232,10 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     try:
         result = ingest_review(
             answers,
-            Path(args.consensus or DATA_DIR / "04_consensus"),
-            Path(args.output or DATA_DIR / "05_verified"),
+            Path(args.consensus or data_root(args) / "04_consensus"),
+            Path(args.output or data_root(args) / "05_verified"),
             groundtruth,
-            Path(args.layout or DATA_DIR / "02_layout"),
+            Path(args.layout or data_root(args) / "02_layout"),
             force=args.force,
         )
     except (FileNotFoundError, FileExistsError, ValueError) as exc:
@@ -232,9 +263,9 @@ def cmd_compose(args: argparse.Namespace) -> int:
     from .compose import compose_all
 
     paragraphs = compose_all(
-        Path(args.input or DATA_DIR / "05_verified"),
-        Path(args.layout or DATA_DIR / "02_layout"),
-        Path(args.output or DATA_DIR / "06_reading"),
+        Path(args.input or data_root(args) / "05_verified"),
+        Path(args.layout or data_root(args) / "02_layout"),
+        Path(args.output or data_root(args) / "06_reading"),
     )
     if not paragraphs:
         print("no verified pages to compose; run `make ingest` first", file=sys.stderr)
@@ -258,7 +289,7 @@ def cmd_translate(args: argparse.Namespace) -> int:
     from .evalloop import run_loop
     from .translate import segment_text, translate_segment
 
-    reading = Path(args.input or DATA_DIR / "06_reading") / "reading.json"
+    reading = Path(args.input or data_root(args) / "06_reading") / "reading.json"
     if not reading.exists():
         print(f"no composed text at {reading}; run `make compose` first", file=sys.stderr)
         return 1
@@ -275,7 +306,7 @@ def cmd_translate(args: argparse.Namespace) -> int:
     context_judge = build_context_judge(cfg)
     segments = segment_text(paragraphs, int(cfg.get("context_paragraphs", 2)))
 
-    out_dir = Path(args.output or DATA_DIR / "07_translation") / "lv_raw"
+    out_dir = Path(args.output or data_root(args) / "07_translation") / "lv_raw"
     out_dir.mkdir(parents=True, exist_ok=True)
 
     if looping and check is None:
@@ -454,8 +485,8 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
     scores_path = Path(args.output or PROJECT_ROOT / "models" / "scores.json")
     deltas = []
     result = evaluate(
-        Path(args.verified or DATA_DIR / "05_verified"),
-        Path(args.consensus or DATA_DIR / "04_consensus"),
+        Path(args.verified or data_root(args) / "05_verified"),
+        Path(args.consensus or data_root(args) / "04_consensus"),
         Path(args.groundtruth or PROJECT_ROOT / "groundtruth"),
     )
     if result.scores:
@@ -584,6 +615,15 @@ def main(argv: list[str] | None = None) -> int:
     p_review.add_argument("--title", help="heading shown in the review file")
     p_review.add_argument("--key", help="storage key, usually the page id")
     p_review.set_defaults(func=cmd_review)
+
+    # Every stage can be pointed at a book made through the website. Without
+    # it they work on the repository's own data/, as they always have.
+    for name, sub_parser in sub.choices.items():
+        if name in ("serve", "doctor"):
+            continue
+        sub_parser.add_argument(
+            "--book", default=None,
+            help="a book from the website, by its folder name under projects/")
 
     args = parser.parse_args(argv)
     return args.func(args)

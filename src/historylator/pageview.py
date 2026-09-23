@@ -133,14 +133,21 @@ def seed(project: Project, page: str) -> dict:
     }
 
 
-def _merge(stored: dict, fresh: dict) -> dict:
+def _merge(stored: dict, fresh: dict) -> bool:
     """Keep every word the human typed; refresh only the machine's side.
 
-    Called when a page is re-scanned after somebody has already corrected it.
+    Called when a page is re-scanned after somebody has already corrected it,
+    and when a translation arrives for a page that has already been opened.
     Their text stays exactly as they left it. What updates is the evidence
     beside it: the new machine reading and the new per-word disagreements, so
     the editor can show that the engines now say something different without
     touching the human's line.
+
+    Returns whether anything new was added, because that has to be written
+    back. It used not to be: the merge ran on every open and was thrown away,
+    so a page opened before its translation existed kept showing the Latvian
+    while the book's progress counted none of it, and the count only caught up
+    if somebody happened to type in that page.
     """
     by_index = {line.get("index"): line for line in fresh.get("de", {}).get("lines", [])}
     for line in stored.get("de", {}).get("lines", []):
@@ -153,10 +160,12 @@ def _merge(stored: dict, fresh: dict) -> dict:
         line["changed"] = bool(line.get("text") and line["text"] != new["machine"])
 
     stored_anchors = {s.get("anchor") for s in stored.get("lv", {}).get("segments", [])}
+    added = False
     for segment in fresh.get("lv", {}).get("segments", []):
         if segment["anchor"] not in stored_anchors:
             stored.setdefault("lv", {}).setdefault("segments", []).append(segment)
-    return stored
+            added = True
+    return added
 
 
 def load(project: Project, page: str) -> dict:
@@ -169,7 +178,9 @@ def load(project: Project, page: str) -> dict:
             project.write_edits(page, fresh)
         data = fresh
     else:
-        data = _merge(stored, fresh)
+        if _merge(stored, fresh):
+            project.write_edits(page, stored)
+        data = stored
 
     status = project.status(page)
     data["status"] = status.as_dict()

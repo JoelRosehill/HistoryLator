@@ -5,6 +5,8 @@ Latvian, with fidelity to the writer rather than fluency as the goal.
 
 ## Start here
 
+On Windows, double-click **setup.bat**. On macOS or Linux:
+
 ```
 ./start
 ```
