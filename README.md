@@ -1,4 +1,17 @@
-# HistoryLator
+<h1 align="center">HistoryLator</h1>
+
+<p align="center">
+  <em>Digitizing a handwritten Baltic German family memoir and translating it into Latvian, with fidelity to the writer over fluency.</em>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/python-3.13-3776ab?style=flat-square&labelColor=0a0a0a&logo=python&logoColor=white">
+  <img src="https://img.shields.io/badge/models-ollama-8a8a8a?style=flat-square&labelColor=0a0a0a">
+  <img src="https://img.shields.io/badge/task-ocr%20%2B%20translation-c89b6a?style=flat-square&labelColor=0a0a0a">
+  <img src="https://img.shields.io/badge/target-latvian-9e2a2b?style=flat-square&labelColor=0a0a0a">
+</p>
+
+---
 
 Digitizing a handwritten Baltic German family memoir and translating it into
 Latvian, with fidelity to the writer rather than fluency as the goal.
