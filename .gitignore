@@ -32,3 +32,10 @@ projects/
 
 # Self-signed certificate made by ./start --phone
 config/certificate/
+
+# Environment files, keep secrets out of git
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
